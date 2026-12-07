@@ -203,7 +203,6 @@ const pix = (text, cls = '', anim = false) => `<span class="pix ${anim ? 'anim' 
 
 /* ---------------- Hiệu ứng chuột ---------------- */
 const finePointer = () => !!(window.matchMedia && matchMedia('(pointer: fine)').matches);
-const TRAIL_COLORS = ['#2370e8', '#d873b3', '#2ba676', '#a98bf7', '#ff5a5a', '#22c98a'];
 
 // Các ô pixel của một chuỗi chữ theo font 5×7
 function glyphCells(text) {
@@ -215,59 +214,6 @@ function glyphCells(text) {
     x += g[0].length + 1;
   });
   return { cells, cols: Math.max(1, x - 1) };
-}
-
-// 1) Vệt ô vuông nhiều màu chạy theo con trỏ (tâm ô nằm đúng tại con trỏ)
-function initCursorTrail() {
-  if (!finePointer()) return;
-  const cv = document.createElement('canvas');
-  cv.className = 'trail';
-  document.body.appendChild(cv);
-  const ctx = cv.getContext('2d');
-  const S = 14, GAP = 12, LIFE = 450, MAX = 18;
-  let cells = [], running = false, colorIdx = 0, last = null;
-  const size = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  };
-  size();
-  window.addEventListener('resize', size, { passive: true });
-  const tick = now => {
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
-    cells = cells.filter(c => now - c.t < LIFE);
-    cells.forEach(c => {
-      const k = (now - c.t) / LIFE;
-      const sz = k < 1 / 3 ? S : k < 2 / 3 ? S / 2 : S / 4; // nhỏ dần theo từng bậc như pixel
-      ctx.fillStyle = c.color;
-      ctx.fillRect(Math.round(c.x - sz / 2), Math.round(c.y - sz / 2), sz, sz);
-    });
-    if (cells.length && motionOn()) requestAnimationFrame(tick);
-    else { running = false; ctx.clearRect(0, 0, innerWidth, innerHeight); cells = []; }
-  };
-  const add = (x, y, t) => {
-    cells.push({ x, y, t, color: TRAIL_COLORS[colorIdx++ % TRAIL_COLORS.length] });
-    if (cells.length > MAX) cells.shift();
-  };
-  window.addEventListener('pointermove', e => {
-    if (!motionOn() || currentModal || document.body.classList.contains('menu-open')) { last = null; return; }
-    const x = e.clientX, y = e.clientY;
-    const el = document.elementFromPoint(x, y);
-    const sec = el && el.closest ? el.closest('[data-theme]') : null;
-    if (sec && sec.dataset.theme === 'ink') { last = null; return; } // khối nền đen thì không vẽ
-    const now = performance.now();
-    if (!last) { add(x, y, now); last = { x, y }; }
-    else {
-      const d = Math.hypot(x - last.x, y - last.y);
-      if (d < GAP) return;
-      // chuột đi nhanh: chèn thêm ô ở giữa để vệt liền mạch
-      const n = Math.floor(d / GAP);
-      for (let k = 1; k <= n; k++) add(last.x + ((x - last.x) * k) / n, last.y + ((y - last.y) * k) / n, now - (n - k) * 8);
-      last = { x, y };
-    }
-    if (!running) { running = true; requestAnimationFrame(tick); }
-  }, { passive: true });
-  document.addEventListener('pointerleave', () => { last = null; });
 }
 
 // 2) Logo rung khi rê chuột vào
@@ -501,7 +447,6 @@ function jumpTo(id) {
 }
 function initChrome() {
   initLogoJitter();
-  initCursorTrail();
   $('#footPix').innerHTML = pix('36/QUIZ', 'pix-fill', true);
   applyMotion(DB.prefs.motion ?? !matchMedia('(prefers-reduced-motion: reduce)').matches);
   $('#motionBtn').addEventListener('click', toggleMotion);
