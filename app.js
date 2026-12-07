@@ -217,15 +217,15 @@ function glyphCells(text) {
   return { cells, cols: Math.max(1, x - 1) };
 }
 
-// 1) Vệt ô vuông nhiều màu chạy theo con trỏ
+// 1) Vệt ô vuông nhiều màu chạy theo con trỏ (tâm ô nằm đúng tại con trỏ)
 function initCursorTrail() {
   if (!finePointer()) return;
   const cv = document.createElement('canvas');
   cv.className = 'trail';
   document.body.appendChild(cv);
   const ctx = cv.getContext('2d');
-  const G = 16;
-  let cells = [], running = false, colorIdx = 0, lastKey = '';
+  const S = 14, GAP = 12, LIFE = 450, MAX = 18;
+  let cells = [], running = false, colorIdx = 0, last = null;
   const size = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
@@ -235,28 +235,39 @@ function initCursorTrail() {
   window.addEventListener('resize', size, { passive: true });
   const tick = now => {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-    cells = cells.filter(c => now - c.t < 420);
+    cells = cells.filter(c => now - c.t < LIFE);
     cells.forEach(c => {
-      const age = now - c.t;
-      const inset = age < 140 ? 0 : age < 280 ? 4 : 6;
+      const k = (now - c.t) / LIFE;
+      const sz = k < 1 / 3 ? S : k < 2 / 3 ? S / 2 : S / 4; // nhỏ dần theo từng bậc như pixel
       ctx.fillStyle = c.color;
-      ctx.fillRect(c.gx * G + inset, c.gy * G + inset, G - inset * 2, G - inset * 2);
+      ctx.fillRect(Math.round(c.x - sz / 2), Math.round(c.y - sz / 2), sz, sz);
     });
     if (cells.length && motionOn()) requestAnimationFrame(tick);
     else { running = false; ctx.clearRect(0, 0, innerWidth, innerHeight); cells = []; }
   };
+  const add = (x, y, t) => {
+    cells.push({ x, y, t, color: TRAIL_COLORS[colorIdx++ % TRAIL_COLORS.length] });
+    if (cells.length > MAX) cells.shift();
+  };
   window.addEventListener('pointermove', e => {
-    if (!motionOn() || currentModal || document.body.classList.contains('menu-open')) return;
-    const el = document.elementFromPoint(e.clientX, e.clientY);
+    if (!motionOn() || currentModal || document.body.classList.contains('menu-open')) { last = null; return; }
+    const x = e.clientX, y = e.clientY;
+    const el = document.elementFromPoint(x, y);
     const sec = el && el.closest ? el.closest('[data-theme]') : null;
-    if (sec && sec.dataset.theme === 'ink') return; // khối nền đen thì không vẽ
-    const gx = Math.floor(e.clientX / G), gy = Math.floor(e.clientY / G), key = gx + ',' + gy;
-    if (key === lastKey) return;
-    lastKey = key;
-    cells.push({ gx, gy, t: performance.now(), color: TRAIL_COLORS[colorIdx++ % TRAIL_COLORS.length] });
-    if (cells.length > 14) cells.shift();
+    if (sec && sec.dataset.theme === 'ink') { last = null; return; } // khối nền đen thì không vẽ
+    const now = performance.now();
+    if (!last) { add(x, y, now); last = { x, y }; }
+    else {
+      const d = Math.hypot(x - last.x, y - last.y);
+      if (d < GAP) return;
+      // chuột đi nhanh: chèn thêm ô ở giữa để vệt liền mạch
+      const n = Math.floor(d / GAP);
+      for (let k = 1; k <= n; k++) add(last.x + ((x - last.x) * k) / n, last.y + ((y - last.y) * k) / n, now - (n - k) * 8);
+      last = { x, y };
+    }
     if (!running) { running = true; requestAnimationFrame(tick); }
   }, { passive: true });
+  document.addEventListener('pointerleave', () => { last = null; });
 }
 
 // 2) Logo rung khi rê chuột vào
