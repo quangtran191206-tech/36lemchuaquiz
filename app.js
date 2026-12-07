@@ -1121,6 +1121,7 @@ function viewEditor(set, openImport = false) {
 function viewFlashcards(set) {
   const P = getPref(set, 'flash', { shuffle: false, track: false, front: 'term', starredOnly: false });
   let cards, order, pos, flipped, done, known, learning, history, autoTimer = null;
+  let busy = false, drag = null, justDragged = false;
 
   app.innerHTML = modeHeader(set, 'flashcards', `<button class="btn" id="opt">(Tuỳ chọn)</button>`) + `<div class="fc-wrap" id="fc"></div>`;
   const box = $('#fc');
@@ -1154,6 +1155,7 @@ function viewFlashcards(set) {
       <div class="fc-progress"><div style="width:${(pos / order.length) * 100}%"></div></div>
       <div class="flashcard ${flipped ? 'flipped' : ''}" id="card" tabindex="0" title="Bấm để lật thẻ">
         <div class="fc-inner">${faceHtml(f, 'fc-front')}${faceHtml(b, 'fc-back')}</div>
+        <div class="fc-stamp" aria-hidden="true"><span></span></div>
       </div>
       <div class="fc-controls">
         ${P.track
@@ -1198,23 +1200,98 @@ function viewFlashcards(set) {
       </div>`;
   }
 
-  const flip = () => { flipped = !flipped; const el = $('#card'); if (el) el.classList.toggle('flipped', flipped); };
-  const next = () => { if (pos < order.length - 1) { pos++; flipped = false; } else done = true; draw(); };
-  const prev = () => { if (pos > 0) { pos--; flipped = false; draw(); } };
+  const flip = () => { if (busy) return; flipped = !flipped; const el = $('#card'); if (el) el.classList.toggle('flipped', flipped); };
+
+  /* --- Chuyển thẻ kiểu Quizlet: thẻ cũ bay sang một bên, thẻ mới trượt vào --- */
+  // Nhãn phủ lên thẻ khi đánh dấu / kéo: 'k' = Đã biết (xanh), 'l' = Đang học (đỏ)
+  function stamp(el, kind, amount) {
+    const st = el && $('.fc-stamp', el);
+    if (!st) return;
+    st.className = 'fc-stamp ' + (kind || '');
+    $('span', st).textContent = kind === 'k' ? 'Đã biết' : kind === 'l' ? 'Đang học' : '';
+    st.style.opacity = kind ? amount : 0;
+  }
+  // dir: 1 = bay sang phải, -1 = bay sang trái; enter: kiểu thẻ mới xuất hiện
+  function go(dir, change, enter, kind) {
+    const el = $('#card');
+    if (busy) return;
+    if (!motionOn() || !el) { change(); draw(); return; }
+    busy = true;
+    if (kind) stamp(el, kind, 1);
+    el.classList.add('fc-leave');
+    void el.offsetWidth;
+    el.style.transform = `translateX(${dir * (kind ? 120 : 70)}%) rotate(${dir * (kind ? 12 : 4)}deg)`;
+    el.style.opacity = '0';
+    setTimeout(() => {
+      busy = false;
+      change(); draw();
+      const nu = $('#card');
+      if (nu && enter) nu.classList.add('fc-in-' + enter);
+    }, kind ? 340 : 230);
+  }
+  const advance = () => { if (pos < order.length - 1) { pos++; flipped = false; } else done = true; };
+  const next = () => go(-1, advance, 'r');
+  const prev = () => { if (pos > 0) go(1, () => { pos--; flipped = false; }, 'l'); };
   const mark = isKnown => {
+    if (busy || done) return;
     const id = cur().id;
-    history.push(id);
-    (isKnown ? known : learning).add(id);
-    (isKnown ? learning : known).delete(id);
-    next();
+    go(isKnown ? 1 : -1, () => {
+      history.push(id);
+      (isKnown ? known : learning).add(id);
+      (isKnown ? learning : known).delete(id);
+      advance();
+    }, 'stack', isKnown ? 'k' : 'l');
   };
   const undo = () => {
-    if (!history.length) return;
+    if (!history.length || busy) return;
     const id = history.pop();
+    const from = known.has(id) ? 'r' : 'l'; // thẻ quay về từ phía nó đã bay đi
     known.delete(id); learning.delete(id);
     if (done) done = false; else pos--;
     flipped = false; draw();
+    const el = $('#card');
+    if (el && motionOn()) el.classList.add('fc-back-' + from);
   };
+
+  // Kéo / vuốt thẻ sang trái phải (chuột hoặc cảm ứng)
+  box.addEventListener('pointerdown', e => {
+    const el = e.target.closest('#card');
+    if (!el || busy || e.button > 0 || e.target.closest('[data-star], [data-speak]')) return;
+    drag = { el, x0: e.clientX, y0: e.clientY, dx: 0, on: false, id: e.pointerId };
+  });
+  box.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.on) {
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
+      drag.on = true;
+      drag.el.setPointerCapture && drag.el.setPointerCapture(e.pointerId);
+      drag.el.classList.add('fc-drag');
+    }
+    drag.dx = dx;
+    drag.el.style.transform = `translateX(${dx}px) rotate(${dx / 30}deg)`;
+    if (P.track) stamp(drag.el, dx > 0 ? 'k' : 'l', Math.min(1, Math.abs(dx) / 140));
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const { el, dx, on } = drag;
+    drag = null;
+    if (!on) return;
+    justDragged = true; setTimeout(() => { justDragged = false; }, 50);
+    el.classList.remove('fc-drag');
+    const far = Math.abs(dx) > Math.min(140, el.offsetWidth * .25);
+    if (far && P.track) return mark(dx > 0);
+    if (far && dx < 0) return next();
+    if (far && dx > 0 && pos > 0) return prev();
+    // chưa đủ xa: thẻ bật về chỗ cũ
+    el.classList.add('fc-snap');
+    el.style.transform = '';
+    stamp(el, '', 0);
+    setTimeout(() => el.classList.remove('fc-snap'), 260);
+  };
+  box.addEventListener('pointerup', endDrag);
+  box.addEventListener('pointercancel', endDrag);
+
   function stopAuto() { if (autoTimer) { clearInterval(autoTimer); autoTimer = null; } }
   function toggleAuto() {
     if (autoTimer) { stopAuto(); draw(); return; }
@@ -1231,7 +1308,7 @@ function viewFlashcards(set) {
     const t = e.target;
     if (t.closest('[data-star]')) { e.stopPropagation(); return toggleStar(); }
     if (t.closest('[data-speak]')) return;
-    if (t.closest('#card')) return flip();
+    if (t.closest('#card')) { if (!justDragged) flip(); return; }
     const id = t.closest('button, input')?.id;
     if (id === 'next') next();
     else if (id === 'prev') prev();
