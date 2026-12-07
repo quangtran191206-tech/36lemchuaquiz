@@ -266,11 +266,6 @@ html.no-motion .pix.anim rect { opacity: 1 !important; animation: none !importan
 .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px var(--gutter); margin-top: 24px; --ph: clamp(56px, 8vw, 128px); }
 .nums .label { margin-top: 10px; }
 @media (max-width: 700px) { .nums { grid-template-columns: 1fr 1fr; } }
-.countdown { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 20px; --ph: clamp(48px, 9vw, 150px); }
-.countdown .cd-sep { --ph: clamp(48px, 9vw, 150px); }
-.countdown .label { margin-top: 10px; }
-.exam-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 72px; }
-.exam-row input { width: auto; padding: 4px 8px; }
 
 .tracks { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--gutter); margin-top: 40px; }
 @media (max-width: 1000px) { .tracks { grid-template-columns: repeat(3, 1fr); } }

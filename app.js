@@ -411,21 +411,6 @@ function setStatus(set) {
   if (!st.total || (!st.mastered && !st.familiar)) return 'new';
   return st.mastered === st.total ? 'done' : 'learning';
 }
-// Ngày thi JLPT kế tiếp: Chủ nhật đầu tiên của tháng 7 hoặc tháng 12
-function nextJLPT(from = new Date()) {
-  for (let y = from.getFullYear(); y < from.getFullYear() + 2; y++) {
-    for (const m of [6, 11]) {
-      const d = new Date(y, m, 1, 9, 0, 0);
-      d.setDate(1 + ((7 - d.getDay()) % 7));
-      if (d > from) return d;
-    }
-  }
-}
-function examDate() {
-  const p = DB.prefs.examDate;
-  if (p) { const d = new Date(p + 'T09:00:00'); if (d > new Date()) return d; }
-  return nextJLPT();
-}
 const toISODate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 function modeTracks(set) {
@@ -512,11 +497,6 @@ function viewLibrary() {
         <div class="reveal d2"><span class="pix pix-h" data-count="${mastered}" data-pad="${pad(mastered)}">${pixSVG('0'.padStart(pad(mastered), '0'))}</span><div class="label">đã thành thạo</div></div>
         <div class="reveal d3"><span class="pix pix-h" data-count="${starred}" data-pad="${pad(starred)}">${pixSVG('0'.padStart(pad(starred), '0'))}</span><div class="label">gắn sao</div></div>
       </div>
-      <div class="exam-row">
-        <span class="label" id="examLabel"></span>
-        <label class="label">(Đổi ngày thi) <input type="date" class="input" id="examInput"></label>
-      </div>
-      <div class="countdown" id="cd"></div>
     </section>
 
     <section class="sec theme-ink" data-theme="ink" id="modes">
@@ -597,24 +577,6 @@ function viewLibrary() {
     } catch { toast('File không hợp lệ'); }
   });
 
-  /* ----- đếm ngược kỳ thi ----- */
-  const cdEl = $('#cd');
-  const unit = (v, l) => `<div><span class="pix pix-h">${pixSVG(String(v).padStart(2, '0'))}</span><div class="label">${l}</div></div>`;
-  const sep = `<span class="pix pix-h cd-sep">${pixSVG(':')}</span>`;
-  const tick = () => {
-    const target = examDate();
-    $('#examLabel').textContent = `(Đến kỳ thi JLPT · ${fmtDay(target)})`;
-    let s = Math.max(0, Math.floor((target - Date.now()) / 1000));
-    const d = Math.floor(s / 86400); s %= 86400;
-    const h = Math.floor(s / 3600); s %= 3600;
-    const m = Math.floor(s / 60); s %= 60;
-    cdEl.innerHTML = unit(d, 'ngày') + sep + unit(h, 'giờ') + sep + unit(m, 'phút') + sep + unit(s, 'giây');
-  };
-  $('#examInput').value = toISODate(examDate());
-  $('#examInput').addEventListener('change', e => { DB.prefs.examDate = e.target.value || null; saveDB(); tick(); });
-  tick();
-  const iv = setInterval(tick, 1000);
-  onCleanup(() => clearInterval(iv));
 }
 
 /* =========================================================
