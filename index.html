@@ -24,30 +24,50 @@
     </div>
   </header>
 
-  <nav class="mnav" id="mnav">
-    <a href="#/">Thư viện</a>
-    <button type="button" data-jump="modes">Chế độ học</button>
-    <a href="#/new">Tạo học phần</a>
-    <button type="button" id="motionBtn2">Hiệu ứng: bật</button>
+  <nav class="mnav" id="mnav" aria-label="Menu">
+    <button type="button" class="paren mnav-close" id="menuClose">(Đóng)</button>
+    <a href="#/" class="mnav-link">Thư viện</a>
+    <button type="button" class="mnav-link" data-jump="modes">Chế độ học</button>
+    <a href="#/new" class="mnav-link">Tạo học phần</a>
+    <div class="mnav-foot">
+      <button type="button" class="paren" id="motionBtn2">(Hiệu ứng: bật)</button>
+      <span>(36/QUIZ)</span>
+    </div>
   </nav>
 
   <main id="app"></main>
 
-  <footer class="sec theme-sodium site-foot" data-theme="sodium">
-    <div class="grid4">
-      <div class="label">(36/QUIZ)</div>
-      <div class="lead">
-        <p class="h-l reveal">Học tiếng Nhật bằng thẻ ghi nhớ. Không giới hạn lượt, không cần trả tiền.</p>
-        <p class="small">Dữ liệu được lưu ngay trên trình duyệt của bạn. Hãy dùng “Sao lưu” trong Thư viện để giữ dữ liệu an toàn.</p>
+  <footer class="sec theme-ink site-foot" data-theme="ink">
+    <div class="foot-cols">
+      <div>
+        <div class="label">(36/QUIZ)</div>
+        <p class="h-l reveal-text">Học tiếng Nhật bằng thẻ ghi nhớ. Không giới hạn lượt, không cần trả tiền.</p>
+      </div>
+      <div>
+        <div class="label">(Trang)</div>
+        <a href="#/" class="u-anim">Thư viện</a>
+        <button type="button" class="u-anim" data-jump="modes">Chế độ học</button>
+        <a href="#/new" class="u-anim">Tạo học phần</a>
+      </div>
+      <div>
+        <div class="label">(Dữ liệu)</div>
+        <p class="small">Lưu ngay trên trình duyệt của bạn. Dùng “Sao lưu” trong Thư viện để giữ an toàn.</p>
+      </div>
+      <div>
+        <div class="label">(Tuỳ chọn)</div>
+        <button type="button" class="u-anim" id="motionBtn3">(Hiệu ứng: bật)</button>
+        <button type="button" class="u-anim" id="toTop">(Lên đầu trang)</button>
       </div>
     </div>
     <div class="foot-pix" id="footPix"></div>
+    <svg id="stairs" class="stairs" viewBox="0 0 96 8" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"></svg>
     <div class="foot-row">
       <span>© 2026 36/QUIZ</span>
-      <button type="button" class="paren" id="toTop">(Lên đầu trang)</button>
+      <span>Dành cho người học tiếng Nhật</span>
     </div>
   </footer>
 
+  <button type="button" class="top-btn u-anim theme-sodium" id="topBtn">(Lên đầu)</button>
   <div id="toast" class="toast"></div>
   <script src="app.js"></script>
 </body>

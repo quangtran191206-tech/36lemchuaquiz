@@ -25,11 +25,11 @@ const langName = code => (LANGS.find(l => l[0] === code) || [, code])[1];
 
 // [khoá, tên, biểu tượng, màu nền, hoa văn, màu hoa văn, mô tả]
 const MODES = [
-  ['flashcards', 'Thẻ ghi nhớ', '🃏', 'pink', 'plus', 'coral', 'Lật thẻ, ôn nhanh, đánh dấu thẻ đã biết và chưa biết.'],
-  ['learn', 'Học', '🧠', 'green', 'grid', 'blue', 'Trắc nghiệm rồi tự luận, học theo vòng đến khi thành thạo.'],
-  ['test', 'Kiểm tra', '📝', 'yellow', 'bricks', 'coral', 'Đúng/sai, trắc nghiệm, tự luận, ghép nối. Chấm điểm ngay.'],
-  ['match', 'Ghép thẻ', '🧩', 'lavender', 'checker', 'blue', 'Ghép thuật ngữ với nghĩa, đua với kỷ lục của chính mình.'],
-  ['write', 'Viết / Chính tả', '✍️', 'blue', 'stairs', 'mint', 'Gõ đáp án, hoặc nghe phát âm rồi viết lại cho đúng.'],
+  ['flashcards', 'Thẻ ghi nhớ', '🃏', 'pink', 'plus', '#f3acf0|#ff5a36', 'Lật thẻ, ôn nhanh, đánh dấu thẻ đã biết và chưa biết.'],
+  ['learn', 'Học', '🧠', 'green', 'cross', '#18b47e|#2370e8', 'Trắc nghiệm rồi tự luận, học theo vòng đến khi thành thạo.'],
+  ['test', 'Kiểm tra', '📝', 'yellow', 'basket', '#f5b700|#ff5a36', 'Đúng/sai, trắc nghiệm, tự luận, ghép nối. Chấm điểm ngay.'],
+  ['match', 'Ghép thẻ', '🧩', 'lavender', 'tartan', '#a98bf7|#2370e8', 'Ghép thuật ngữ với nghĩa, đua với kỷ lục của chính mình.'],
+  ['write', 'Viết / Chính tả', '✍️', 'blue', 'steps', '#2370e8|#22c98a', 'Gõ đáp án, hoặc nghe phát âm rồi viết lại cho đúng.'],
 ];
 
 /* ---------- So sánh đáp án (dễ tính như Quizlet) ---------- */
@@ -163,7 +163,7 @@ document.addEventListener('click', e => {
   if (b) { e.stopPropagation(); speak(b.dataset.speak, b.dataset.lang); }
 }, true);
 
-/* ---------------- Chữ pixel (font 5×7 tự vẽ) ---------------- */
+/* ---------------- Chữ pixel (font 5×7 tự vẽ, ô 5×4 hơi bẹt ngang) ---------------- */
 const PIX_FONT = {
   '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
   '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
@@ -185,54 +185,63 @@ const PIX_FONT = {
   '-': ['000', '000', '000', '111', '000', '000', '000'],
   ' ': ['00', '00', '00', '00', '00', '00', '00'],
 };
-function pixSVG(text, anim = false) {
+const CW = 5, CH = 4; // tỉ lệ một ô pixel (rộng 5 : cao 4)
+// Bản đậm: mỗi nét dày thêm một ô sang phải
+const boldGlyph = g => g.map(row => [...row + '0'].map((b, i) => (b === '1' || row[i - 1] === '1' ? '1' : '0')).join(''));
+function glyphCells(text, bold = false) {
   let x = 0;
   const cells = [];
   [...String(text).toUpperCase()].forEach(ch => {
-    const g = PIX_FONT[ch] || PIX_FONT[' '];
-    g.forEach((row, y) => [...row].forEach((b, i) => { if (b === '1') cells.push([x + i, y]); }));
-    x += g[0].length + 1;
-  });
-  const W = Math.max(1, x - 1);
-  const body = anim
-    ? cells.map(([a, b]) => `<rect x="${a}" y="${b}" width="1.03" height="1.03" style="--d:${Math.round(Math.random() * 700)}ms"/>`).join('')
-    : `<path d="${cells.map(([a, b]) => `M${a} ${b}h1.03v1.03h-1.03z`).join('')}"/>`;
-  return `<svg viewBox="0 0 ${W} 7" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`;
-}
-const pix = (text, cls = '', anim = false) => `<span class="pix ${anim ? 'anim' : ''} ${cls}" role="img" aria-label="${esc(text)}">${pixSVG(text, anim)}</span>`;
-
-/* ---------------- Hiệu ứng chuột ---------------- */
-const finePointer = () => !!(window.matchMedia && matchMedia('(pointer: fine)').matches);
-
-// Các ô pixel của một chuỗi chữ theo font 5×7
-function glyphCells(text) {
-  let x = 0;
-  const cells = [];
-  [...String(text).toUpperCase()].forEach(ch => {
-    const g = PIX_FONT[ch] || PIX_FONT[' '];
+    let g = PIX_FONT[ch] || PIX_FONT[' '];
+    if (bold && ch !== ' ') g = boldGlyph(g);
     g.forEach((row, y) => [...row].forEach((b, i) => { if (b === '1') cells.push({ x: x + i, y }); }));
     x += g[0].length + 1;
   });
   return { cells, cols: Math.max(1, x - 1) };
 }
+function pixSVG(text, anim = false, bold = false) {
+  const { cells, cols } = glyphCells(text, bold);
+  let body;
+  if (anim) {
+    body = cells.map(c => `<rect x="${c.x * CW}" y="${c.y * CH}" width="${CW + .05}" height="${CH + .05}" style="--d:${Math.round(Math.random() * 700)}ms"/>`).join('');
+  } else {
+    // gộp các ô liền nhau trên cùng hàng cho nét liền, không hở
+    const rows = {};
+    cells.forEach(c => (rows[c.y] = rows[c.y] || []).push(c.x));
+    body = Object.entries(rows).map(([y, xs]) => {
+      xs.sort((a, b) => a - b);
+      let out = '', s = xs[0], p = xs[0];
+      for (let k = 1; k <= xs.length; k++) {
+        if (k < xs.length && xs[k] === p + 1) { p = xs[k]; continue; }
+        out += `<rect x="${s * CW}" y="${y * CH}" width="${(p - s + 1) * CW}" height="${CH + .05}"/>`;
+        if (k < xs.length) s = p = xs[k];
+      }
+      return out;
+    }).join('');
+  }
+  return `<svg viewBox="0 0 ${cols * CW} ${7 * CH}" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`;
+}
+const pix = (text, cls = '', anim = false, bold = false) => `<span class="pix ${anim ? 'anim' : ''} ${cls}" role="img" aria-label="${esc(text)}">${pixSVG(text, anim, bold)}</span>`;
+const finePointer = () => !!(window.matchMedia && matchMedia('(pointer: fine)').matches);
+const BAND = ['#f3acf0', '#18b47e', '#f5b700', '#a98bf7']; // 4 màu dùng cho sóng chuyển trang & dải bậc thang
 
-// 2) Logo rung khi rê chuột vào
+/* ---------------- Logo rung khi rê chuột vào ---------------- */
 function initLogoJitter() {
   const logo = $('#logo');
   const { cells, cols } = glyphCells('36/QUIZ');
-  logo.innerHTML = `<span class="pix" role="img" aria-label="36/QUIZ"><svg viewBox="0 0 ${cols} 7" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${cells.map(c => `<rect x="${c.x}" y="${c.y}" width="1.03" height="1.03"/>`).join('')}</svg></span>`;
+  logo.innerHTML = `<span class="pix" role="img" aria-label="36/QUIZ"><svg viewBox="0 0 ${cols * CW} ${7 * CH}" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${cells.map(c => `<rect x="${c.x * CW}" y="${c.y * CH}" width="${CW + .05}" height="${CH + .05}"/>`).join('')}</svg></span>`;
   if (!finePointer()) return;
   let timer = 0;
   logo.addEventListener('mouseenter', () => {
     if (!motionOn()) return;
     const rects = $$('rect', logo);
-    const dirs = [[.6, 0], [-.6, 0], [0, .5], [0, -.5], [.6, .5], [-.6, -.5]];
+    const dirs = [[5, 0], [-5, 0], [0, 4], [0, -4], [5, 4], [-5, -4]];
     let step = 0;
     clearInterval(timer);
     timer = setInterval(() => {
       step++;
       rects.forEach(r => {
-        if (step > 3 || Math.random() > .35) { r.removeAttribute('transform'); return; }
+        if (step > 3 || Math.random() > .3) { r.removeAttribute('transform'); return; }
         const [dx, dy] = dirs[Math.floor(Math.random() * dirs.length)];
         r.setAttribute('transform', `translate(${dx} ${dy})`);
       });
@@ -241,25 +250,30 @@ function initLogoJitter() {
   });
 }
 
-// 3) Chữ lớn ở đầu trang làm bằng hạt pixel: tự ráp lại, đổi chữ, bị con trỏ đẩy ra
+/* ---------------- Chữ lớn đầu trang bằng hạt pixel: tự ráp, đổi chữ, bị con trỏ đẩy ra ---------------- */
 function initHeroCanvas(canvas, capEl, cycle) {
   const ctx = canvas.getContext('2d');
-  const COLS = Math.max(...cycle.map(c => glyphCells(c.text).cols));
+  const COLS = Math.max(...cycle.map(c => glyphCells(c.text, true).cols));
   const ROWS = 7;
-  const SPARK = ['#2370e8', '#2ba676', '#a98bf7', '#ff5a5a'];
-  let W = 0, H = 0, cell = 0, idx = 0, parts = [], t0 = 0, dur = 1200, assembling = true;
+  const SPARK = ['#2370e8', '#18b47e', '#a98bf7', '#ff5a5a'];
+  let W = 0, H = 0, cw = 0, ch = 0, idx = 0, parts = [], t0 = 0, dur = 1200, assembling = true;
   let px = -1e4, py = -1e4, raf = 0, inView = true, hold = 0;
-  const ease = t => 1 - Math.pow(1 - t, 3);
+  const easeAssemble = t => 1 - Math.pow(1 - t, 4);
+  const easeMorph = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
   const size = () => {
     const r = canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = r.width; cell = W / COLS; H = cell * ROWS;
+    W = r.width; cw = W / COLS; ch = cw * CH / CW; H = ch * ROWS;
     canvas.style.height = H + 'px';
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
-  const target = i => glyphCells(cycle[i].text).cells;
+  const target = i => glyphCells(cycle[i].text, true).cells;
+  const cellRect = (x, y) => {
+    const x0 = Math.round(x * cw), y0 = Math.round(y * ch);
+    ctx.fillRect(x0, y0, Math.round((x + 1) * cw) - x0, Math.round((y + 1) * ch) - y0);
+  };
 
   function build(i, fromRandom) {
     const tc = target(i);
@@ -284,14 +298,14 @@ function initHeroCanvas(canvas, capEl, cycle) {
     size();
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#0a0a0a';
-    target(0).forEach(c => ctx.fillRect(Math.round(c.x * cell), Math.round(c.y * cell), Math.ceil(cell), Math.ceil(cell)));
+    target(0).forEach(c => cellRect(c.x, c.y));
     capEl.textContent = cycle[0].caption;
   }
 
   function frame(now) {
     raf = 0;
     if (!motionOn()) { drawStatic(); return; }
-    const el = now - t0, R = cell * 3;
+    const el = now - t0, R = cw * 3, ease = assembling ? easeAssemble : easeMorph;
     ctx.clearRect(0, 0, W, H);
     parts.forEach(p => {
       const lt = Math.min(1, Math.max(0, (el - p.d) / dur));
@@ -299,7 +313,7 @@ function initHeroCanvas(canvas, capEl, cycle) {
       const bx = p.sx + (p.tx - p.sx) * e, by = p.sy + (p.ty - p.sy) * e;
       let tx = 0, ty = 0;
       if (px > -5000) {
-        const dx = (bx + .5) * cell - px, dy = (by + .5) * cell - py, dist = Math.hypot(dx, dy);
+        const dx = (bx + .5) * cw - px, dy = (by + .5) * ch - py, dist = Math.hypot(dx, dy);
         if (dist > .001 && dist < R) { const push = (1 - dist / R) * 1.5; tx = (dx / dist) * push; ty = (dy / dist) * push; }
       }
       p.vx = (p.vx + (tx - (p.x - bx)) * .12) * .8;
@@ -308,7 +322,7 @@ function initHeroCanvas(canvas, capEl, cycle) {
       p.y = by + (p.y - by) + p.vy;
       if (lt >= 1 && p.color !== '#0a0a0a' && Math.random() < .02) p.color = '#0a0a0a';
       ctx.fillStyle = p.color;
-      ctx.fillRect(Math.round(p.x * cell), Math.round(p.y * cell), Math.ceil(cell), Math.ceil(cell));
+      cellRect(p.x, p.y);
     });
     if (inView) raf = requestAnimationFrame(frame);
   }
@@ -317,7 +331,7 @@ function initHeroCanvas(canvas, capEl, cycle) {
   const next = () => {
     clearTimeout(hold);
     if (!motionOn()) return;
-    hold = setTimeout(() => { if (!document.hidden && inView) { idx = (idx + 1) % cycle.length; build(idx, false); } next(); }, 3400 + dur);
+    hold = setTimeout(() => { if (!document.hidden && inView) { idx = (idx + 1) % cycle.length; build(idx, false); } next(); }, 3200 + dur);
   };
 
   size();
@@ -337,23 +351,50 @@ function initHeroCanvas(canvas, capEl, cycle) {
   onCleanup(() => { stop(); clearTimeout(hold); io.disconnect(); window.removeEventListener('resize', onResize); window.removeEventListener('motionchange', onMotion); });
 }
 
-/* ---------------- Hoa văn pixel cho thẻ chế độ ---------------- */
-const PATTERNS = {
-  plus: ['00000000', '00011000', '00011000', '01111110', '01111110', '00011000', '00011000', '00000000'],
-  grid: ['00011000', '00011000', '00011000', '11111111', '11111111', '00011000', '00011000', '00011000'],
-  bricks: ['11110111', '11110111', '00000000', '01111111', '01111111', '00000000', '11110111', '11110111'],
-  checker: ['11110000', '11110000', '11110000', '11110000', '00001111', '00001111', '00001111', '00001111'],
-  stairs: ['11000000', '11100000', '01110000', '00111000', '00011100', '00001110', '00000111', '10000011'],
+/* ---------------- Thẻ chế độ: hoa văn dệt pixel chạy 6 nhịp ---------------- */
+const WEAVES = {
+  plus: (x, y, p) => { const a = (x + p) % 6, b = (y + p) % 6; return (a === 1 && b <= 2) || (b === 1 && a <= 2) || (a === 4 && b >= 3) || (b === 4 && a >= 3); },
+  cross: (x, y, p) => (x + p) % 4 === 1 || (y + p) % 4 === 1,
+  basket: (x, y, p) => { const a = (x + p) % 4, b = (y + p) % 4; const blk = (Math.floor((x + p) / 4) + Math.floor((y + p) / 4)) % 2 === 0; return blk ? b % 2 === 0 : a % 2 === 0; },
+  tartan: (x, y, p) => { const a = (x + p) % 4, b = (y + p) % 4; return (a < 2) !== (b < 2) || (a === 1 && b === 1); },
+  steps: (x, y, p) => (x + y + p) % 6 < 2 || (x - y + 60 + p) % 6 === 0,
 };
-let patSeq = 0;
-function patternSVG(kind, bg, fg) {
-  const id = 'pat' + (++patSeq);
-  const d = PATTERNS[kind].flatMap((row, y) => [...row].map((b, x) => (b === '1' ? `M${x} ${y}h1v1h-1z` : ''))).join('');
-  return `<svg viewBox="0 0 64 28" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges" aria-hidden="true">
-    <defs><pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse"><path d="${d}" fill="var(--${fg})"/></pattern></defs>
-    <rect width="64" height="28" fill="var(--${bg})"/>
-    <rect class="mover" x="0" y="0" width="80" height="28" fill="url(#${id})"/>
-  </svg>`;
+const WEAVE_COLS = 20, WEAVE_ROWS = 12, WEAVE_CELL = 4;
+function weaveSVG(kind, a, b, phase) {
+  let out = `<rect width="${WEAVE_COLS * WEAVE_CELL}" height="${WEAVE_ROWS * WEAVE_CELL}" fill="${a}"/>`;
+  for (let y = 0; y < WEAVE_ROWS; y++) for (let x = 0; x < WEAVE_COLS; x++) {
+    if (WEAVES[kind](x, y, phase)) out += `<rect x="${x * WEAVE_CELL}" y="${y * WEAVE_CELL}" width="${WEAVE_CELL}" height="${WEAVE_CELL}" fill="${b}"/>`;
+  }
+  return out;
+}
+function initTracks(root = app) {
+  const plays = [];
+  $$('.track[data-weave]', root).forEach(card => {
+    const svg = $('svg', card);
+    const { weave, ca, cb } = card.dataset;
+    let busy = false, timer = 0;
+    svg.innerHTML = weaveSVG(weave, ca, cb, 0);
+    const play = () => {
+      if (!motionOn() || busy) return;
+      busy = true;
+      let step = 0;
+      timer = setInterval(() => {
+        step++;
+        svg.innerHTML = weaveSVG(weave, ca, cb, step % 6);
+        if (step >= 6) { clearInterval(timer); svg.innerHTML = weaveSVG(weave, ca, cb, 0); busy = false; }
+      }, 90);
+    };
+    card.addEventListener('mouseenter', play);
+    card.addEventListener('focus', play);
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.disconnect(); play(); } }), { threshold: .4 });
+    io.observe(card);
+    onCleanup(() => { io.disconnect(); clearInterval(timer); });
+    plays.push(play);
+  });
+  if (!plays.length) return;
+  // lúc rảnh, thỉnh thoảng một thẻ tự chạy
+  const idle = setInterval(() => { if (motionOn() && !document.hidden) plays[Math.floor(Math.random() * plays.length)](); }, 6000);
+  onCleanup(() => clearInterval(idle));
 }
 
 /* ---------------- Hiệu ứng: bật / tắt ---------------- */
@@ -361,111 +402,143 @@ const motionOn = () => !document.documentElement.classList.contains('no-motion')
 function applyMotion(on) {
   document.documentElement.classList.toggle('no-motion', !on);
   $('#motionBtn').textContent = `(Hiệu ứng: ${on ? 'bật' : 'tắt'})`;
-  $('#motionBtn2').textContent = `Hiệu ứng: ${on ? 'bật' : 'tắt'}`;
+  $('#motionBtn2').textContent = `(Hiệu ứng: ${on ? 'bật' : 'tắt'})`;
+  const f = $('#motionBtn3'); if (f) f.textContent = `(Hiệu ứng: ${on ? 'bật' : 'tắt'})`;
 }
 function toggleMotion() {
   const on = !motionOn();
   DB.prefs.motion = on; saveDB(); applyMotion(on);
-  if (!on) $$('.reveal, .pix.anim').forEach(el => el.classList.add('in'));
+  if (!on) $$('.reveal, .reveal-text, .pix.anim').forEach(el => { el.classList.remove('pending'); el.classList.add('in'); });
   window.dispatchEvent(new Event('motionchange'));
 }
 
-/* ---------------- Thanh trên cùng đổi màu theo khối đang cuộn qua ---------------- */
-function syncHeader() {
-  const y = 28;
-  let theme = 'sodium';
+/* ---------------- Thanh trên & nút (Lên đầu) đổi màu theo khối đang cuộn qua ---------------- */
+function themeAt(y) {
   for (const s of document.querySelectorAll('[data-theme]')) {
     const r = s.getBoundingClientRect();
-    if (r.top <= y && r.bottom > y) { theme = s.dataset.theme; break; }
+    if (r.top <= y && r.bottom > y) return s.dataset.theme;
   }
-  $('#topbar').className = 'topbar theme-' + theme;
+  return 'sodium';
+}
+function syncHeader() {
+  $('#topbar').className = 'topbar theme-' + themeAt(28);
+  const tb = $('#topBtn');
+  tb.className = 'top-btn u-anim theme-' + themeAt(innerHeight - 20) + (scrollY >= innerHeight ? ' show' : '');
 }
 window.addEventListener('scroll', syncHeader, { passive: true });
 window.addEventListener('resize', syncHeader);
 
-/* ---------------- Xuất hiện khi cuộn, đếm số ---------------- */
+/* ---------------- Xuất hiện khi cuộn (theo nấc), đếm số ---------------- */
 let revealIO = null;
 function enhance() {
   if (revealIO) revealIO.disconnect();
-  const targets = $$('.reveal, .pix.anim, [data-count]');
+  const targets = $$('.reveal, .reveal-text, .pix.anim, [data-count]');
   if (!motionOn() || !('IntersectionObserver' in window)) {
     targets.forEach(el => { el.classList.add('in'); if (el.dataset.count != null) setCount(el, +el.dataset.count); });
     return;
   }
-  revealIO = new IntersectionObserver(entries => entries.forEach(e => {
-    if (!e.isIntersecting) return;
-    const el = e.target;
-    el.classList.add('in');
-    if (el.dataset.count != null) countUp(el);
-    revealIO.unobserve(el);
-  }), { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+  targets.forEach(el => { if (!el.classList.contains('in')) el.classList.add('pending'); });
+  revealIO = new IntersectionObserver(entries => {
+    let batch = 0;
+    entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      const el = e.target;
+      const delay = Math.min(batch++, 7) * 40;
+      setTimeout(() => {
+        el.classList.remove('pending'); el.classList.add('in');
+        if (el.dataset.count != null) countUp(el);
+      }, delay);
+      revealIO.unobserve(el);
+    });
+  }, { threshold: 0, rootMargin: "0px 0px -8% 0px" });
   targets.forEach(el => revealIO.observe(el));
 }
-const setCount = (el, v) => { el.innerHTML = pixSVG(String(v).padStart(+el.dataset.pad || 2, '0')); };
+const setCount = (el, v) => { el.innerHTML = pixSVG(String(v).padStart(+el.dataset.pad || 2, '0'), false, true); };
 function countUp(el) {
-  const n = +el.dataset.count, t0 = performance.now(), dur = 900;
-  const step = t => {
-    const p = Math.min(1, (t - t0) / dur);
-    setCount(el, Math.round(n * (1 - Math.pow(1 - p, 3))));
-    if (p < 1 && el.isConnected) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+  // đếm theo 12 nấc, mỗi nấc 100ms; các số lần lượt chạy sau nhau
+  const n = +el.dataset.count, wait = (+el.dataset.i || 0) * 80;
+  setTimeout(() => {
+    let step = 0;
+    const t = setInterval(() => {
+      step++;
+      setCount(el, step >= 12 ? n : Math.round((n * step) / 12));
+      if (step >= 12 || !el.isConnected) clearInterval(t);
+    }, 100);
+  }, wait);
 }
 
-/* ---------------- Chuyển trang: các ô pixel tan dần ---------------- */
-let firstRender = true;
-function pixelWipe() {
-  if (firstRender || !motionOn()) { firstRender = false; return; }
+/* ---------------- Sóng ô màu quét chéo khi chuyển trang / mở menu ---------------- */
+let wipeActive = false;
+function playWipe(onFull) {
+  if (!motionOn() || wipeActive) { onFull && onFull(); return; }
+  wipeActive = true;
   const c = document.createElement('canvas');
   c.className = 'wipe';
-  const w = innerWidth, h = innerHeight, size = Math.ceil(Math.max(w, h) / 22);
-  c.width = w; c.height = h;
   document.body.appendChild(c);
+  const w = innerWidth, h = innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
   const ctx = c.getContext('2d');
-  const palette = ['#0a0a0a', '#0a0a0a', '#0a0a0a', '#0a0a0a', '#f3acf0', '#2370e8', '#2ba676', '#a98bf7', '#ff5a5a'];
-  const cells = [];
-  for (let y = 0; y < h; y += size) for (let x = 0; x < w; x += size) {
-    cells.push([x, y]);
-    ctx.fillStyle = palette[Math.floor(Math.random() * palette.length)];
-    ctx.fillRect(x, y, size, size);
-  }
-  const order = shuffle(cells), dur = 420, t0 = performance.now();
-  let done = 0;
-  const step = t => {
-    const target = Math.floor(order.length * Math.min(1, (t - t0) / dur));
-    for (; done < target; done++) ctx.clearRect(order[done][0], order[done][1], size, size);
-    if (done < order.length) requestAnimationFrame(step); else c.remove();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cell = w >= 768 ? 48 : 32, cols = Math.ceil(w / cell), rows = Math.ceil(h / cell);
+  const maxDiag = cols + rows - 2 || 1, t0 = performance.now(), HALF = 260;
+  let swapped = false;
+  const paint = test => {
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+      if (test(q + r)) { ctx.fillStyle = BAND[(q + r) % 4]; ctx.fillRect(q * cell, r * cell, cell, cell); }
+    }
+  };
+  const step = now => {
+    const el = now - t0;
+    ctx.clearRect(0, 0, w, h);
+    if (el < HALF) {
+      const lim = (el / HALF) * (maxDiag + 1);
+      paint(d => d <= lim);
+      requestAnimationFrame(step);
+      return;
+    }
+    if (!swapped) { swapped = true; onFull && onFull(); }
+    const p = Math.min(1, (el - HALF) / HALF), lim = p * (maxDiag + 1);
+    paint(d => d > lim);
+    if (p < 1) requestAnimationFrame(step); else { c.remove(); wipeActive = false; }
   };
   requestAnimationFrame(step);
+  // phòng khi tab bị ẩn và requestAnimationFrame không chạy
+  setTimeout(() => { if (!swapped) { swapped = true; onFull && onFull(); } if (c.isConnected && document.hidden) { c.remove(); wipeActive = false; } }, 800);
 }
 
-/* ---------------- Điều hướng, menu, cuộn tới khối ---------------- */
+/* ---------------- Menu toàn màn hình, cuộn tới khối ---------------- */
+function openMenu() { playWipe(() => { document.body.classList.add('menu-open'); $('#menuClose').focus(); }); }
+function closeMenu() { document.body.classList.remove('menu-open'); }
 function jumpTo(id) {
-  document.body.classList.remove('menu-open');
+  closeMenu();
   const go = () => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto' }); };
-  if (location.hash.replace(/^#\/?/, '') !== '') { location.hash = '#/'; setTimeout(go, 80); } else go();
+  if (location.hash.replace(/^#\/?/, '') !== '') { location.hash = '#/'; setTimeout(go, 700); } else go();
 }
 function initChrome() {
   initLogoJitter();
-  $('#footPix').innerHTML = pix('36/QUIZ', 'pix-fill', true);
+  $('#footPix').innerHTML = pix('36/QUIZ', 'pix-fill', false, true);
+  $('#stairs').innerHTML = Array.from({ length: 96 }, (_, i) => { const h = 1 + Math.floor(i / 12); return `<rect x="${i}" y="${8 - h}" width="1.02" height="${h}" fill="${BAND[Math.floor(i / 4) % 4]}"/>`; }).join('');
   applyMotion(DB.prefs.motion ?? !matchMedia('(prefers-reduced-motion: reduce)').matches);
-  $('#motionBtn').addEventListener('click', toggleMotion);
-  $('#motionBtn2').addEventListener('click', toggleMotion);
-  $('#menuBtn').addEventListener('click', () => document.body.classList.toggle('menu-open'));
-  $('#toTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: motionOn() ? 'smooth' : 'auto' }));
+  ['#motionBtn', '#motionBtn2', '#motionBtn3'].forEach(s => $(s) && $(s).addEventListener('click', toggleMotion));
+  $('#menuBtn').addEventListener('click', openMenu);
+  $('#menuClose').addEventListener('click', closeMenu);
+  $('#mnav').addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+  const toTop = () => window.scrollTo({ top: 0, behavior: motionOn() ? 'smooth' : 'auto' });
+  $('#toTop').addEventListener('click', toTop);
+  $('#topBtn').addEventListener('click', toTop);
   document.addEventListener('click', e => {
     const j = e.target.closest('[data-jump]');
     if (j) { e.preventDefault(); jumpTo(j.dataset.jump); }
-    if (e.target.closest('.mnav a')) document.body.classList.remove('menu-open');
+    if (e.target.closest('.mnav a')) closeMenu();
   });
 }
 function afterRoute(page) {
   app.className = app.querySelector(':scope > .sec') ? 'full' : 'boxed';
-  $$('#topnav [data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === page));
-  document.body.classList.remove('menu-open');
+  $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === page));
+  closeMenu();
+  initTracks();
   enhance();
   syncHeader();
-  pixelWipe();
 }
 
 /* ---------------- Router ---------------- */
@@ -485,10 +558,14 @@ function onKey(fn) {
 const inField = e => e.target.matches && e.target.matches('input, textarea, select');
 function later(fn, ms) { const t = setTimeout(fn, ms); onCleanup(() => clearTimeout(t)); return t; }
 
+let firstRender = true;
 function route() {
-  renderRoute();
-  const [a] = location.hash.replace(/^#\/?/, '').split('/');
-  afterRoute(!a ? 'home' : a === 'new' ? 'new' : 'set');
+  const run = () => {
+    renderRoute();
+    const [a] = location.hash.replace(/^#\/?/, '').split('/');
+    afterRoute(!a ? 'home' : a === 'new' ? 'new' : 'set');
+  };
+  if (firstRender || !motionOn()) { firstRender = false; run(); } else playWipe(run);
 }
 function renderRoute() {
   runCleanup();
@@ -552,8 +629,8 @@ const toISODate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2
 
 function modeTracks(set) {
   return `<div class="tracks">${MODES.map(([k, l, , c, pat, pc, desc], i) => `
-    <a class="track reveal d${i % 5} ${set ? '' : 'disabled'}" style="--c:var(--${c})" href="${set ? `#/set/${set.id}/${k}` : '#/new'}">
-      <div class="pat">${patternSVG(pat, c, pc)}</div>
+    <a class="track reveal ${set ? '' : 'disabled'}" style="--c:var(--${c})" data-weave="${pat}" data-ca="${pc.split('|')[0]}" data-cb="${pc.split('|')[1]}" href="${set ? `#/set/${set.id}/${k}` : '#/new'}">
+      <div class="pat"><svg viewBox="0 0 80 48" shape-rendering="crispEdges" preserveAspectRatio="none" aria-hidden="true"></svg></div>
       <div class="tb">
         <h3>${l}</h3>
         <p>${desc}</p>
@@ -580,11 +657,11 @@ function viewLibrary() {
       <div class="hero-pix"><canvas id="heroCanvas" role="img" aria-label="36/QUIZ" title="Bấm để đổi chữ"></canvas></div>
       <div class="label" id="heroCap">(36/QUIZ)</div>
       <div class="hero-lines">
-        <div class="hl r reveal">Học từ vựng bằng thẻ ghi nhớ,</div>
-        <div class="hl reveal d1"><span>Lật thẻ, học theo vòng</span><span>và kiểm tra như thi thật</span></div>
-        <div class="hl l reveal d2">36/QUIZ</div>
-        <div class="hl reveal d3"><span>ghép thẻ, viết chính tả,</span><span>không giới hạn lượt dùng</span></div>
-        <div class="hl reveal d4"><span>cho người học tiếng Nhật</span><span>và hoàn toàn miễn phí.</span></div>
+        <div class="hl r reveal-text">Học từ vựng bằng thẻ ghi nhớ,</div>
+        <div class="hl reveal-text"><span>Lật thẻ, học theo vòng</span><span>và kiểm tra như thi thật</span></div>
+        <div class="hl l reveal-text">36/QUIZ</div>
+        <div class="hl reveal-text"><span>ghép thẻ, viết chính tả,</span><span>không giới hạn lượt dùng</span></div>
+        <div class="hl reveal-text"><span>cho người học tiếng Nhật</span><span>và hoàn toàn miễn phí.</span></div>
       </div>
     </section>
 
@@ -592,8 +669,8 @@ function viewLibrary() {
       <div class="grid4">
         <div class="label">(Thư viện)</div>
         <div class="lead">
-          <h2 class="h-xl reveal">${sets.length ? `${sets.length} học phần, học đến khi thuộc.` : 'Chưa có học phần nào. Bắt đầu thôi.'}</h2>
-          <p class="reveal d1">Tìm theo tên hoặc mô tả. Bấm vào một dòng để mở học phần.</p>
+          <h2 class="h-xl reveal-text">${sets.length ? `${sets.length} học phần, học đến khi thuộc.` : 'Chưa có học phần nào. Bắt đầu thôi.'}</h2>
+          <p class="reveal-text">Tìm theo tên hoặc mô tả. Bấm vào một dòng để mở học phần.</p>
         </div>
       </div>
       <div class="toolbar">
@@ -629,10 +706,10 @@ function viewLibrary() {
     <section class="sec theme-ink" data-theme="ink" id="numbers">
       <div class="label">(Bằng con số)</div>
       <div class="nums">
-        <div class="reveal"><span class="pix pix-h" data-count="${sets.length}" data-pad="${pad(sets.length)}">${pixSVG('0'.padStart(pad(sets.length), '0'))}</span><div class="label">học phần</div></div>
-        <div class="reveal d1"><span class="pix pix-h" data-count="${allCards}" data-pad="${pad(allCards)}">${pixSVG('0'.padStart(pad(allCards), '0'))}</span><div class="label">thuật ngữ</div></div>
-        <div class="reveal d2"><span class="pix pix-h" data-count="${mastered}" data-pad="${pad(mastered)}">${pixSVG('0'.padStart(pad(mastered), '0'))}</span><div class="label">đã thành thạo</div></div>
-        <div class="reveal d3"><span class="pix pix-h" data-count="${starred}" data-pad="${pad(starred)}">${pixSVG('0'.padStart(pad(starred), '0'))}</span><div class="label">gắn sao</div></div>
+        <div class="reveal"><span class="pix pix-h" data-count="${sets.length}" data-i="0" data-pad="${pad(sets.length)}">${pixSVG('0'.padStart(pad(sets.length), '0'), false, true)}</span><div class="label">học phần</div></div>
+        <div class="reveal"><span class="pix pix-h" data-count="${allCards}" data-i="1" data-pad="${pad(allCards)}">${pixSVG('0'.padStart(pad(allCards), '0'), false, true)}</span><div class="label">thuật ngữ</div></div>
+        <div class="reveal"><span class="pix pix-h" data-count="${mastered}" data-i="2" data-pad="${pad(mastered)}">${pixSVG('0'.padStart(pad(mastered), '0'), false, true)}</span><div class="label">đã thành thạo</div></div>
+        <div class="reveal"><span class="pix pix-h" data-count="${starred}" data-i="3" data-pad="${pad(starred)}">${pixSVG('0'.padStart(pad(starred), '0'), false, true)}</span><div class="label">gắn sao</div></div>
       </div>
     </section>
 
@@ -640,8 +717,8 @@ function viewLibrary() {
       <div class="grid4">
         <div class="label">(Chế độ học)</div>
         <div class="lead">
-          <h2 class="h-xl reveal">Năm cách học. Chọn một, hoặc đi hết lượt.</h2>
-          <p class="reveal d1">${recent ? `Đang mở học phần gần nhất: <b>${esc(recent.title)}</b>` : 'Tạo một học phần để bắt đầu học.'}</p>
+          <h2 class="h-xl reveal-text">Năm cách học. Chọn một, hoặc đi hết lượt.</h2>
+          <p class="reveal-text">${recent ? `Đang mở học phần gần nhất: <b>${esc(recent.title)}</b>` : 'Tạo một học phần để bắt đầu học.'}</p>
         </div>
       </div>
       ${modeTracks(recent)}
@@ -731,15 +808,15 @@ function viewSet(set) {
   const st = stats(set);
   const starredN = set.cards.filter(c => c.starred).length;
   const pad = n => Math.max(2, String(n).length);
-  const num = (n, l, d) => `<div class="reveal ${d}"><span class="pix pix-h" data-count="${n}" data-pad="${pad(n)}">${pixSVG('0'.padStart(pad(n), '0'))}</span><div class="label">${l}</div></div>`;
+  const num = (n, l, d) => `<div class="reveal"><span class="pix pix-h" data-count="${n}" data-i="${(d || 'd0').slice(1)}" data-pad="${pad(n)}">${pixSVG('0'.padStart(pad(n), '0'), false, true)}</span><div class="label">${l}</div></div>`;
 
   app.innerHTML = `
     <section class="sec theme-sodium" data-theme="sodium" style="padding-top:40px">
       <div class="grid4">
         <div class="label">(Học phần)</div>
         <div class="lead">
-          <h1 class="h-xl reveal">${esc(set.title)}</h1>
-          ${set.desc ? `<p class="reveal d1" style="font-size:18px">${nl2br(set.desc)}</p>` : ''}
+          <h1 class="h-xl reveal-text">${esc(set.title)}</h1>
+          ${set.desc ? `<p class="reveal-text" style="font-size:18px">${nl2br(set.desc)}</p>` : ''}
           <div class="set-meta"><span>${set.cards.length} thuật ngữ</span><span>${langName(set.termLang)} → ${langName(set.defLang)}</span><span>Cập nhật ${fmtDay(set.updatedAt)}</span></div>
           <div class="chips set-actions">
             <a class="chip" href="#/set/${set.id}/edit">(Sửa)</a>
@@ -762,7 +839,7 @@ function viewSet(set) {
     <section class="sec theme-ink" data-theme="ink">
       <div class="grid4">
         <div class="label">(Chế độ học)</div>
-        <div class="lead"><h2 class="h-xl reveal">Năm cách học. Chọn một, hoặc đi hết lượt.</h2></div>
+        <div class="lead"><h2 class="h-xl reveal-text">Năm cách học. Chọn một, hoặc đi hết lượt.</h2></div>
       </div>
       ${modeTracks(set)}
     </section>
@@ -770,7 +847,7 @@ function viewSet(set) {
     <section class="sec theme-paper" data-theme="paper">
       <div class="grid4">
         <div class="label">(Thuật ngữ)</div>
-        <div class="lead"><h2 class="h-xl reveal">${set.cards.length} thuật ngữ. Nghe, gắn sao, ôn lại.</h2></div>
+        <div class="lead"><h2 class="h-xl reveal-text">${set.cards.length} thuật ngữ. Nghe, gắn sao, ôn lại.</h2></div>
       </div>
       <div class="toolbar">
         <label class="search"><span class="field-label">Tìm thuật ngữ</span><input class="input" id="tq" placeholder="Thử: 水, nước..."></label>
