@@ -23,12 +23,13 @@ const LANGS = [
 ];
 const langName = code => (LANGS.find(l => l[0] === code) || [, code])[1];
 
+// [khoá, tên, biểu tượng, màu nền, hoa văn, màu hoa văn, mô tả]
 const MODES = [
-  ['flashcards', 'Thẻ ghi nhớ', '🃏'],
-  ['learn', 'Học', '🧠'],
-  ['test', 'Kiểm tra', '📝'],
-  ['match', 'Ghép thẻ', '🧩'],
-  ['write', 'Viết / Chính tả', '✍️'],
+  ['flashcards', 'Thẻ ghi nhớ', '🃏', 'pink', 'plus', 'coral', 'Lật thẻ, ôn nhanh, đánh dấu thẻ đã biết và chưa biết.'],
+  ['learn', 'Học', '🧠', 'green', 'grid', 'blue', 'Trắc nghiệm rồi tự luận, học theo vòng đến khi thành thạo.'],
+  ['test', 'Kiểm tra', '📝', 'yellow', 'bricks', 'coral', 'Đúng/sai, trắc nghiệm, tự luận, ghép nối. Chấm điểm ngay.'],
+  ['match', 'Ghép thẻ', '🧩', 'lavender', 'checker', 'blue', 'Ghép thuật ngữ với nghĩa, đua với kỷ lục của chính mình.'],
+  ['write', 'Viết / Chính tả', '✍️', 'blue', 'stairs', 'mint', 'Gõ đáp án, hoặc nghe phát âm rồi viết lại cho đúng.'],
 ];
 
 /* ---------- So sánh đáp án (dễ tính như Quizlet) ---------- */
@@ -162,6 +163,174 @@ document.addEventListener('click', e => {
   if (b) { e.stopPropagation(); speak(b.dataset.speak, b.dataset.lang); }
 }, true);
 
+/* ---------------- Chữ pixel (font 5×7 tự vẽ) ---------------- */
+const PIX_FONT = {
+  '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
+  '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+  '2': ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
+  '3': ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
+  '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
+  '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+  '6': ['00110', '01000', '10000', '11110', '10001', '10001', '01110'],
+  '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+  '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+  '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
+  'Q': ['01110', '10001', '10001', '10001', '10101', '10010', '01101'],
+  'U': ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
+  'I': ['111', '010', '010', '010', '010', '010', '111'],
+  'Z': ['11111', '00001', '00010', '00100', '01000', '10000', '11111'],
+  '/': ['00001', '00010', '00010', '00100', '01000', '01000', '10000'],
+  ':': ['0', '1', '1', '0', '1', '1', '0'],
+  '.': ['00', '00', '00', '00', '00', '11', '11'],
+  '-': ['000', '000', '000', '111', '000', '000', '000'],
+  ' ': ['00', '00', '00', '00', '00', '00', '00'],
+};
+function pixSVG(text, anim = false) {
+  let x = 0;
+  const cells = [];
+  [...String(text).toUpperCase()].forEach(ch => {
+    const g = PIX_FONT[ch] || PIX_FONT[' '];
+    g.forEach((row, y) => [...row].forEach((b, i) => { if (b === '1') cells.push([x + i, y]); }));
+    x += g[0].length + 1;
+  });
+  const W = Math.max(1, x - 1);
+  const body = anim
+    ? cells.map(([a, b]) => `<rect x="${a}" y="${b}" width="1.03" height="1.03" style="--d:${Math.round(Math.random() * 700)}ms"/>`).join('')
+    : `<path d="${cells.map(([a, b]) => `M${a} ${b}h1.03v1.03h-1.03z`).join('')}"/>`;
+  return `<svg viewBox="0 0 ${W} 7" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`;
+}
+const pix = (text, cls = '', anim = false) => `<span class="pix ${anim ? 'anim' : ''} ${cls}" role="img" aria-label="${esc(text)}">${pixSVG(text, anim)}</span>`;
+
+/* ---------------- Hoa văn pixel cho thẻ chế độ ---------------- */
+const PATTERNS = {
+  plus: ['00000000', '00011000', '00011000', '01111110', '01111110', '00011000', '00011000', '00000000'],
+  grid: ['00011000', '00011000', '00011000', '11111111', '11111111', '00011000', '00011000', '00011000'],
+  bricks: ['11110111', '11110111', '00000000', '01111111', '01111111', '00000000', '11110111', '11110111'],
+  checker: ['11110000', '11110000', '11110000', '11110000', '00001111', '00001111', '00001111', '00001111'],
+  stairs: ['11000000', '11100000', '01110000', '00111000', '00011100', '00001110', '00000111', '10000011'],
+};
+let patSeq = 0;
+function patternSVG(kind, bg, fg) {
+  const id = 'pat' + (++patSeq);
+  const d = PATTERNS[kind].flatMap((row, y) => [...row].map((b, x) => (b === '1' ? `M${x} ${y}h1v1h-1z` : ''))).join('');
+  return `<svg viewBox="0 0 64 28" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges" aria-hidden="true">
+    <defs><pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse"><path d="${d}" fill="var(--${fg})"/></pattern></defs>
+    <rect width="64" height="28" fill="var(--${bg})"/>
+    <rect class="mover" x="0" y="0" width="80" height="28" fill="url(#${id})"/>
+  </svg>`;
+}
+
+/* ---------------- Hiệu ứng: bật / tắt ---------------- */
+const motionOn = () => !document.documentElement.classList.contains('no-motion');
+function applyMotion(on) {
+  document.documentElement.classList.toggle('no-motion', !on);
+  $('#motionBtn').textContent = `(Hiệu ứng: ${on ? 'bật' : 'tắt'})`;
+  $('#motionBtn2').textContent = `Hiệu ứng: ${on ? 'bật' : 'tắt'}`;
+}
+function toggleMotion() {
+  const on = !motionOn();
+  DB.prefs.motion = on; saveDB(); applyMotion(on);
+  if (!on) $$('.reveal, .pix.anim').forEach(el => el.classList.add('in'));
+}
+
+/* ---------------- Thanh trên cùng đổi màu theo khối đang cuộn qua ---------------- */
+function syncHeader() {
+  const y = 28;
+  let theme = 'sodium';
+  for (const s of document.querySelectorAll('[data-theme]')) {
+    const r = s.getBoundingClientRect();
+    if (r.top <= y && r.bottom > y) { theme = s.dataset.theme; break; }
+  }
+  $('#topbar').className = 'topbar theme-' + theme;
+}
+window.addEventListener('scroll', syncHeader, { passive: true });
+window.addEventListener('resize', syncHeader);
+
+/* ---------------- Xuất hiện khi cuộn, đếm số ---------------- */
+let revealIO = null;
+function enhance() {
+  if (revealIO) revealIO.disconnect();
+  const targets = $$('.reveal, .pix.anim, [data-count]');
+  if (!motionOn() || !('IntersectionObserver' in window)) {
+    targets.forEach(el => { el.classList.add('in'); if (el.dataset.count != null) setCount(el, +el.dataset.count); });
+    return;
+  }
+  revealIO = new IntersectionObserver(entries => entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    const el = e.target;
+    el.classList.add('in');
+    if (el.dataset.count != null) countUp(el);
+    revealIO.unobserve(el);
+  }), { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+  targets.forEach(el => revealIO.observe(el));
+}
+const setCount = (el, v) => { el.innerHTML = pixSVG(String(v).padStart(+el.dataset.pad || 2, '0')); };
+function countUp(el) {
+  const n = +el.dataset.count, t0 = performance.now(), dur = 900;
+  const step = t => {
+    const p = Math.min(1, (t - t0) / dur);
+    setCount(el, Math.round(n * (1 - Math.pow(1 - p, 3))));
+    if (p < 1 && el.isConnected) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/* ---------------- Chuyển trang: các ô pixel tan dần ---------------- */
+let firstRender = true;
+function pixelWipe() {
+  if (firstRender || !motionOn()) { firstRender = false; return; }
+  const c = document.createElement('canvas');
+  c.className = 'wipe';
+  const w = innerWidth, h = innerHeight, size = Math.ceil(Math.max(w, h) / 22);
+  c.width = w; c.height = h;
+  document.body.appendChild(c);
+  const ctx = c.getContext('2d');
+  const palette = ['#0a0a0a', '#0a0a0a', '#0a0a0a', '#0a0a0a', '#f3acf0', '#2370e8', '#2ba676', '#a98bf7', '#ff5a5a'];
+  const cells = [];
+  for (let y = 0; y < h; y += size) for (let x = 0; x < w; x += size) {
+    cells.push([x, y]);
+    ctx.fillStyle = palette[Math.floor(Math.random() * palette.length)];
+    ctx.fillRect(x, y, size, size);
+  }
+  const order = shuffle(cells), dur = 420, t0 = performance.now();
+  let done = 0;
+  const step = t => {
+    const target = Math.floor(order.length * Math.min(1, (t - t0) / dur));
+    for (; done < target; done++) ctx.clearRect(order[done][0], order[done][1], size, size);
+    if (done < order.length) requestAnimationFrame(step); else c.remove();
+  };
+  requestAnimationFrame(step);
+}
+
+/* ---------------- Điều hướng, menu, cuộn tới khối ---------------- */
+function jumpTo(id) {
+  document.body.classList.remove('menu-open');
+  const go = () => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto' }); };
+  if (location.hash.replace(/^#\/?/, '') !== '') { location.hash = '#/'; setTimeout(go, 80); } else go();
+}
+function initChrome() {
+  $('#logo').innerHTML = pix('36/QUIZ');
+  $('#footPix').innerHTML = pix('36/QUIZ', 'pix-fill', true);
+  applyMotion(DB.prefs.motion ?? !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  $('#motionBtn').addEventListener('click', toggleMotion);
+  $('#motionBtn2').addEventListener('click', toggleMotion);
+  $('#menuBtn').addEventListener('click', () => document.body.classList.toggle('menu-open'));
+  $('#toTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: motionOn() ? 'smooth' : 'auto' }));
+  document.addEventListener('click', e => {
+    const j = e.target.closest('[data-jump]');
+    if (j) { e.preventDefault(); jumpTo(j.dataset.jump); }
+    if (e.target.closest('.mnav a')) document.body.classList.remove('menu-open');
+  });
+}
+function afterRoute(page) {
+  app.className = app.querySelector(':scope > .sec') ? 'full' : 'boxed';
+  $$('#topnav [data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === page));
+  document.body.classList.remove('menu-open');
+  enhance();
+  syncHeader();
+  pixelWipe();
+}
+
 /* ---------------- Router ---------------- */
 const app = $('#app');
 let cleanups = [];
@@ -180,6 +349,11 @@ const inField = e => e.target.matches && e.target.matches('input, textarea, sele
 function later(fn, ms) { const t = setTimeout(fn, ms); onCleanup(() => clearTimeout(t)); return t; }
 
 function route() {
+  renderRoute();
+  const [a] = location.hash.replace(/^#\/?/, '').split('/');
+  afterRoute(!a ? 'home' : a === 'new' ? 'new' : 'set');
+}
+function renderRoute() {
   runCleanup();
   closeModal();
   window.scrollTo(0, 0);
@@ -213,49 +387,195 @@ function viewEmptySet(set) {
 }
 function modeHeader(set, mode, extra = '') {
   return `<div class="mode-head">
-    <a class="btn ghost" href="#/set/${set.id}">← ${esc(set.title)}</a>
-    <nav class="mode-switch">${MODES.map(([k, l, i]) => `<a href="#/set/${set.id}/${k}" class="${k === mode ? 'active' : ''}">${i} ${l}</a>`).join('')}</nav>
-    <div class="row gap">${extra}</div>
+    <div class="mode-top">
+      <a class="paren" href="#/set/${set.id}">← (${esc(set.title)})</a>
+      <div class="row gap">${extra}</div>
+    </div>
+    <nav class="mode-switch">${MODES.map(([k, l, , c]) => `<a href="#/set/${set.id}/${k}" class="chip ${k === mode ? 'active' : ''}"><span class="sq" style="background:var(--${c})"></span>(${l})</a>`).join('')}</nav>
   </div>`;
 }
 
 /* =========================================================
-   THƯ VIỆN
+   THƯ VIỆN (trang chủ)
    ========================================================= */
-function viewLibrary() {
-  app.innerHTML = `
-    <div class="page-head">
-      <div><h1>Thư viện của bạn</h1><div class="muted">${DB.sets.length} học phần</div></div>
-      <div class="row gap">
-        <input id="q" class="input" placeholder="🔍 Tìm học phần...">
-        <button class="btn" id="backup" title="Tải toàn bộ dữ liệu về máy">💾 Sao lưu</button>
-        <label class="btn" title="Khôi phục từ file sao lưu">📂 Khôi phục<input type="file" id="restore" accept=".json,application/json" hidden></label>
-        <a class="btn primary" href="#/new">+ Tạo học phần</a>
+const recentTime = s => Math.max(s.studiedAt || 0, s.updatedAt || 0);
+const fmtDay = t => { const d = new Date(t); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
+function progressTag(set, cards = set.cards) {
+  const st = stats(set, cards);
+  if (!st.total || (!st.mastered && !st.familiar)) return `<span class="tag c-pink">Chưa học</span>`;
+  if (st.mastered === st.total) return `<span class="tag c-green">Thuộc hết</span>`;
+  return `<span class="tag c-lavender">Đang học ${Math.round((st.mastered / st.total) * 100)}%</span>`;
+}
+function setStatus(set) {
+  const st = stats(set);
+  if (!st.total || (!st.mastered && !st.familiar)) return 'new';
+  return st.mastered === st.total ? 'done' : 'learning';
+}
+// Ngày thi JLPT kế tiếp: Chủ nhật đầu tiên của tháng 7 hoặc tháng 12
+function nextJLPT(from = new Date()) {
+  for (let y = from.getFullYear(); y < from.getFullYear() + 2; y++) {
+    for (const m of [6, 11]) {
+      const d = new Date(y, m, 1, 9, 0, 0);
+      d.setDate(1 + ((7 - d.getDay()) % 7));
+      if (d > from) return d;
+    }
+  }
+}
+function examDate() {
+  const p = DB.prefs.examDate;
+  if (p) { const d = new Date(p + 'T09:00:00'); if (d > new Date()) return d; }
+  return nextJLPT();
+}
+const toISODate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function modeTracks(set) {
+  return `<div class="tracks">${MODES.map(([k, l, , c, pat, pc, desc], i) => `
+    <a class="track reveal d${i % 5} ${set ? '' : 'disabled'}" style="--c:var(--${c})" href="${set ? `#/set/${set.id}/${k}` : '#/new'}">
+      <div class="pat">${patternSVG(pat, c, pc)}</div>
+      <div class="tb">
+        <h3>${l}</h3>
+        <p>${desc}</p>
+        <div class="foot"><span>${set ? `${set.cards.length} thuật ngữ` : 'Cần học phần'}</span><span class="arrow">↗</span></div>
       </div>
-    </div>
-    <div id="list" class="set-grid"></div>`;
+    </a>`).join('')}</div>`;
+}
+
+function viewLibrary() {
+  const sets = DB.sets;
+  const allCards = sets.reduce((a, s) => a + s.cards.length, 0);
+  const mastered = sets.reduce((a, s) => a + stats(s).mastered, 0);
+  const starred = sets.reduce((a, s) => a + s.cards.filter(c => c.starred).length, 0);
+  const recent = [...sets].sort((a, b) => recentTime(b) - recentTime(a))[0];
+  const pad = n => Math.max(2, String(n).length);
+  let filter = 'all', sortKey = 'recent', sortDir = 1;
+
+  app.innerHTML = `
+    <section class="sec theme-sodium hero" data-theme="sodium">
+      <div class="grid4 hero-top">
+        <div>Học tiếng Nhật<br>mỗi ngày một ít<br>không giới hạn</div>
+        <div class="right">${fmtDay(Date.now())}</div>
+      </div>
+      <div class="hero-pix">${pix('36/QUIZ', 'pix-fill', true)}</div>
+      <div class="label">(Hôm nay)</div>
+      <div class="hero-lines">
+        <div class="hl r reveal">Học từ vựng bằng thẻ ghi nhớ,</div>
+        <div class="hl reveal d1"><span>Lật thẻ, học theo vòng</span><span>và kiểm tra như thi thật</span></div>
+        <div class="hl l reveal d2">36/QUIZ</div>
+        <div class="hl reveal d3"><span>ghép thẻ, viết chính tả,</span><span>không giới hạn lượt dùng</span></div>
+        <div class="hl reveal d4"><span>cho người học tiếng Nhật</span><span>và hoàn toàn miễn phí.</span></div>
+      </div>
+    </section>
+
+    <section class="sec theme-paper" data-theme="paper" id="library">
+      <div class="grid4">
+        <div class="label">(Thư viện)</div>
+        <div class="lead">
+          <h2 class="h-xl reveal">${sets.length ? `${sets.length} học phần, học đến khi thuộc.` : 'Chưa có học phần nào. Bắt đầu thôi.'}</h2>
+          <p class="reveal d1">Tìm theo tên hoặc mô tả. Bấm vào một dòng để mở học phần.</p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <label class="search"><span class="field-label">Tìm học phần</span><input class="input" id="q" placeholder="Thử: N5, Minna, bài 1..."></label>
+        <div class="chips">
+          <button class="chip active" data-f="all">(Tất cả)</button>
+          <button class="chip" data-f="new"><span class="sq" style="background:var(--pink)"></span>(Chưa học)</button>
+          <button class="chip" data-f="learning"><span class="sq" style="background:var(--lavender)"></span>(Đang học)</button>
+          <button class="chip" data-f="done"><span class="sq" style="background:var(--green)"></span>(Thuộc hết)</button>
+        </div>
+      </div>
+      <div class="row between mb">
+        <span class="label" id="countLine"></span>
+        <div class="chips">
+          <button class="chip" id="backup">(Sao lưu)</button>
+          <label class="chip">(Khôi phục)<input type="file" id="restore" accept=".json,application/json" hidden></label>
+          <a class="chip active" href="#/new">+ Tạo học phần</a>
+        </div>
+      </div>
+      <table class="tbl">
+        <thead><tr>
+          <th class="sortable num" data-sort="recent">№</th>
+          <th class="sortable" data-sort="title">Học phần</th>
+          <th class="hide-sm">Ngôn ngữ</th>
+          <th class="sortable" data-sort="count">Thuật ngữ</th>
+          <th class="sortable" data-sort="progress">Tiến độ</th>
+          <th class="hide-sm sortable" data-sort="recent">Học gần nhất</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+
+    <section class="sec theme-ink" data-theme="ink" id="numbers">
+      <div class="label">(Bằng con số)</div>
+      <div class="nums">
+        <div class="reveal"><span class="pix pix-h" data-count="${sets.length}" data-pad="${pad(sets.length)}">${pixSVG('0'.padStart(pad(sets.length), '0'))}</span><div class="label">học phần</div></div>
+        <div class="reveal d1"><span class="pix pix-h" data-count="${allCards}" data-pad="${pad(allCards)}">${pixSVG('0'.padStart(pad(allCards), '0'))}</span><div class="label">thuật ngữ</div></div>
+        <div class="reveal d2"><span class="pix pix-h" data-count="${mastered}" data-pad="${pad(mastered)}">${pixSVG('0'.padStart(pad(mastered), '0'))}</span><div class="label">đã thành thạo</div></div>
+        <div class="reveal d3"><span class="pix pix-h" data-count="${starred}" data-pad="${pad(starred)}">${pixSVG('0'.padStart(pad(starred), '0'))}</span><div class="label">gắn sao</div></div>
+      </div>
+      <div class="exam-row">
+        <span class="label" id="examLabel"></span>
+        <label class="label">(Đổi ngày thi) <input type="date" class="input" id="examInput"></label>
+      </div>
+      <div class="countdown" id="cd"></div>
+    </section>
+
+    <section class="sec theme-ink" data-theme="ink" id="modes">
+      <div class="grid4">
+        <div class="label">(Chế độ học)</div>
+        <div class="lead">
+          <h2 class="h-xl reveal">Năm cách học. Chọn một, hoặc đi hết lượt.</h2>
+          <p class="reveal d1">${recent ? `Đang mở học phần gần nhất: <b>${esc(recent.title)}</b>` : 'Tạo một học phần để bắt đầu học.'}</p>
+        </div>
+      </div>
+      ${modeTracks(recent)}
+    </section>`;
+
+  /* ----- bảng học phần ----- */
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
-    const sets = DB.sets
+    const list = sets
       .filter(s => !q || s.title.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q))
-      .sort((a, b) => Math.max(b.studiedAt || 0, b.updatedAt) - Math.max(a.studiedAt || 0, a.updatedAt));
-    $('#list').innerHTML = sets.map(s => {
-      const st = stats(s);
-      return `<a class="set-card" href="#/set/${s.id}">
-        <div class="set-card-title">${esc(s.title)}</div>
-        <div class="muted small">${s.cards.length} thuật ngữ · ${langName(s.termLang)} → ${langName(s.defLang)}</div>
-        ${progressBar(st)}
-        <div class="muted small" style="margin-top:6px">Thành thạo ${st.mastered}/${st.total}</div>
-      </a>`;
-    }).join('') || `<div class="empty">${q ? 'Không tìm thấy học phần phù hợp.' : 'Chưa có học phần nào.'}<br><br><a class="btn primary" href="#/new">+ Tạo học phần đầu tiên</a></div>`;
+      .filter(s => filter === 'all' || setStatus(s) === filter);
+    const pct = s => { const st = stats(s); return st.total ? st.mastered / st.total : 0; };
+    const cmp = {
+      recent: (a, b) => recentTime(b) - recentTime(a),
+      title: (a, b) => a.title.localeCompare(b.title, 'vi'),
+      count: (a, b) => b.cards.length - a.cards.length,
+      progress: (a, b) => pct(b) - pct(a),
+    }[sortKey];
+    list.sort((a, b) => cmp(a, b) * sortDir);
+    $('#countLine').textContent = `${list.length} / ${sets.length} học phần, sắp xếp theo ${{ recent: 'lần học gần nhất', title: 'tên', count: 'số thuật ngữ', progress: 'tiến độ' }[sortKey]}`;
+    $$('th[data-sort]').forEach(th => {
+      th.textContent = th.textContent.replace(/ [▲▼]$/, '');
+      if (th.dataset.sort === sortKey && !th.classList.contains('hide-sm')) th.textContent += sortDir === 1 ? ' ▲' : ' ▼';
+    });
+    $('#rows').innerHTML = list.map((s, i) => `
+      <tr class="rowlink" data-id="${s.id}">
+        <td class="num">${String(i + 1).padStart(2, '0')}</td>
+        <td class="t-strong">${esc(s.title)}${s.desc ? `<div class="sub">${esc(s.desc.slice(0, 90))}</div>` : ''}</td>
+        <td class="hide-sm">${langName(s.termLang)} → ${langName(s.defLang)}</td>
+        <td>${s.cards.length}</td>
+        <td>${progressTag(s)}</td>
+        <td class="hide-sm">${fmtDay(recentTime(s))}</td>
+      </tr>`).join('') || `<tr><td colspan="6" class="tbl-empty">${sets.length ? 'Không có học phần phù hợp.' : 'Thư viện đang trống. Bấm “+ Tạo học phần” để bắt đầu.'}</td></tr>`;
   };
   draw();
   $('#q').addEventListener('input', draw);
+  $('#rows').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) location.hash = '#/set/' + tr.dataset.id; });
+  $$('[data-f]').forEach(b => b.addEventListener('click', () => {
+    filter = b.dataset.f; $$('[data-f]').forEach(x => x.classList.toggle('active', x === b)); draw();
+  }));
+  $$('th[data-sort]').forEach(th => th.addEventListener('click', () => {
+    if (sortKey === th.dataset.sort) sortDir *= -1; else { sortKey = th.dataset.sort; sortDir = 1; }
+    draw();
+  }));
+
+  /* ----- sao lưu / khôi phục ----- */
   $('#backup').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(DB, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `nihongo-study-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `36quiz-sao-luu-${toISODate(new Date())}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
@@ -264,18 +584,37 @@ function viewLibrary() {
     if (!f) return;
     try {
       const data = JSON.parse(await f.text());
-      const sets = Array.isArray(data) ? data : data.sets;
-      if (!Array.isArray(sets)) throw new Error();
-      if (!confirm(`Tìm thấy ${sets.length} học phần. Gộp vào thư viện? (Học phần trùng sẽ được ghi đè)`)) return;
-      sets.forEach(s => {
+      const list = Array.isArray(data) ? data : data.sets;
+      if (!Array.isArray(list)) throw new Error();
+      if (!confirm(`Tìm thấy ${list.length} học phần. Gộp vào thư viện? (Học phần trùng sẽ được ghi đè)`)) return;
+      list.forEach(s => {
         fixSet(s);
         const i = DB.sets.findIndex(x => x.id === s.id);
         if (i >= 0) DB.sets[i] = s; else DB.sets.push(s);
       });
       if (data.prefs) Object.assign(DB.prefs, data.prefs);
-      saveDB(); toast('Đã khôi phục dữ liệu'); viewLibrary();
+      saveDB(); toast('Đã khôi phục dữ liệu'); route();
     } catch { toast('File không hợp lệ'); }
   });
+
+  /* ----- đếm ngược kỳ thi ----- */
+  const cdEl = $('#cd');
+  const unit = (v, l) => `<div><span class="pix pix-h">${pixSVG(String(v).padStart(2, '0'))}</span><div class="label">${l}</div></div>`;
+  const sep = `<span class="pix pix-h cd-sep">${pixSVG(':')}</span>`;
+  const tick = () => {
+    const target = examDate();
+    $('#examLabel').textContent = `(Đến kỳ thi JLPT · ${fmtDay(target)})`;
+    let s = Math.max(0, Math.floor((target - Date.now()) / 1000));
+    const d = Math.floor(s / 86400); s %= 86400;
+    const h = Math.floor(s / 3600); s %= 3600;
+    const m = Math.floor(s / 60); s %= 60;
+    cdEl.innerHTML = unit(d, 'ngày') + sep + unit(h, 'giờ') + sep + unit(m, 'phút') + sep + unit(s, 'giây');
+  };
+  $('#examInput').value = toISODate(examDate());
+  $('#examInput').addEventListener('change', e => { DB.prefs.examDate = e.target.value || null; saveDB(); tick(); });
+  tick();
+  const iv = setInterval(tick, 1000);
+  onCleanup(() => clearInterval(iv));
 }
 
 /* =========================================================
@@ -284,45 +623,94 @@ function viewLibrary() {
 function viewSet(set) {
   let filter = 'all';
   const st = stats(set);
-  app.innerHTML = `
-    <div>
-      <h1>${esc(set.title)}</h1>
-      ${set.desc ? `<p class="muted">${nl2br(set.desc)}</p>` : ''}
-      <div class="muted small">${set.cards.length} thuật ngữ · ${langName(set.termLang)} → ${langName(set.defLang)}</div>
-    </div>
-    <div class="mode-grid">${MODES.map(([k, l, i]) => `<a class="mode-btn" href="#/set/${set.id}/${k}"><span class="mode-ico">${i}</span>${l}</a>`).join('')}</div>
-    <div class="row gap mb">
-      <a class="btn" href="#/set/${set.id}/edit">✏️ Sửa</a>
-      <a class="btn" href="#/set/${set.id}/edit/import">📥 Nhập từ</a>
-      <button class="btn" id="exportTxt">📤 Xuất văn bản</button>
-      <button class="btn" id="dup">📄 Nhân bản</button>
-      <button class="btn danger" id="del">🗑 Xoá</button>
-    </div>
-    <div class="panel mb">
-      <div class="row between"><h3 style="margin:0">Tiến độ chế độ Học</h3><button class="link" id="reset">Đặt lại tiến độ</button></div>
-      ${progressBar(st)}${legend(st)}
-    </div>
-    <div class="row between mt">
-      <h2 style="margin:0">Thuật ngữ trong học phần (${set.cards.length})</h2>
-      <div class="seg" id="filter"><button data-f="all" class="active">Tất cả</button><button data-f="star">⭐ Gắn sao (<span id="starCount"></span>)</button></div>
-    </div>
-    <div class="term-list" id="terms"></div>`;
+  const starredN = set.cards.filter(c => c.starred).length;
+  const pad = n => Math.max(2, String(n).length);
+  const num = (n, l, d) => `<div class="reveal ${d}"><span class="pix pix-h" data-count="${n}" data-pad="${pad(n)}">${pixSVG('0'.padStart(pad(n), '0'))}</span><div class="label">${l}</div></div>`;
 
-  const drawTerms = () => {
-    const cards = filter === 'star' ? set.cards.filter(c => c.starred) : set.cards;
-    $('#starCount').textContent = set.cards.filter(c => c.starred).length;
-    $('#terms').innerHTML = cards.map(c => `
-      <div class="term-item" data-id="${c.id}">
-        <div class="t-term">${nl2br(c.term)}</div>
-        <div class="t-def">${nl2br(c.def)}</div>
-        <div class="row">
-          <button class="icon-btn ${c.starred ? 'starred' : ''}" data-star title="Gắn sao">${c.starred ? '★' : '☆'}</button>
-          ${speakBtn(c.term, set.termLang)}
+  app.innerHTML = `
+    <section class="sec theme-sodium" data-theme="sodium" style="padding-top:40px">
+      <div class="grid4">
+        <div class="label">(Học phần)</div>
+        <div class="lead">
+          <h1 class="h-xl reveal">${esc(set.title)}</h1>
+          ${set.desc ? `<p class="reveal d1" style="font-size:18px">${nl2br(set.desc)}</p>` : ''}
+          <div class="set-meta"><span>${set.cards.length} thuật ngữ</span><span>${langName(set.termLang)} → ${langName(set.defLang)}</span><span>Cập nhật ${fmtDay(set.updatedAt)}</span></div>
+          <div class="chips set-actions">
+            <a class="chip" href="#/set/${set.id}/edit">(Sửa)</a>
+            <a class="chip" href="#/set/${set.id}/edit/import">(Nhập từ)</a>
+            <button class="chip" id="exportTxt">(Xuất văn bản)</button>
+            <button class="chip" id="dup">(Nhân bản)</button>
+            <button class="chip" id="del" style="color:#b3261e">(Xoá)</button>
+          </div>
         </div>
-      </div>`).join('') || `<div class="empty">Chưa có thuật ngữ nào được gắn sao.</div>`;
+      </div>
+      <div class="progress-block">
+        <div class="row between"><span class="label">(Tiến độ chế độ Học)</span><button class="paren" id="reset">(Đặt lại tiến độ)</button></div>
+        <div class="nums">
+          ${num(st.mastered, 'đã thành thạo', '')}${num(st.familiar, 'đang học', 'd1')}${num(st.fresh, 'chưa học', 'd2')}${num(starredN, 'gắn sao', 'd3')}
+        </div>
+        ${progressBar(st)}
+      </div>
+    </section>
+
+    <section class="sec theme-ink" data-theme="ink">
+      <div class="grid4">
+        <div class="label">(Chế độ học)</div>
+        <div class="lead"><h2 class="h-xl reveal">Năm cách học. Chọn một, hoặc đi hết lượt.</h2></div>
+      </div>
+      ${modeTracks(set)}
+    </section>
+
+    <section class="sec theme-paper" data-theme="paper">
+      <div class="grid4">
+        <div class="label">(Thuật ngữ)</div>
+        <div class="lead"><h2 class="h-xl reveal">${set.cards.length} thuật ngữ. Nghe, gắn sao, ôn lại.</h2></div>
+      </div>
+      <div class="toolbar">
+        <label class="search"><span class="field-label">Tìm thuật ngữ</span><input class="input" id="tq" placeholder="Thử: 水, nước..."></label>
+        <div class="chips" id="filter">
+          <button class="chip active" data-f="all">(Tất cả)</button>
+          <button class="chip" data-f="star"><span class="sq" style="background:var(--yellow)"></span>(Gắn sao <span id="starCount"></span>)</button>
+          <button class="chip" data-f="new"><span class="sq" style="background:var(--pink)"></span>(Chưa học)</button>
+          <button class="chip" data-f="learning"><span class="sq" style="background:var(--lavender)"></span>(Đang học)</button>
+          <button class="chip" data-f="done"><span class="sq" style="background:var(--green)"></span>(Thành thạo)</button>
+        </div>
+      </div>
+      <div class="label mb" id="tcount"></div>
+      <table class="tbl">
+        <thead><tr><th class="num">№</th><th>Thuật ngữ</th><th>Định nghĩa</th><th class="hide-sm">Tiến độ</th><th class="actions"></th></tr></thead>
+        <tbody id="terms"></tbody>
+      </table>
+    </section>`;
+
+  const lvlOf = c => set.learn[c.id] || 0;
+  const lvlTag = c => ['<span class="tag c-pink">Chưa học</span>', '<span class="tag c-lavender">Đang học</span>', '<span class="tag c-green">Thành thạo</span>'][Math.min(2, lvlOf(c))];
+  const drawTerms = () => {
+    const q = $('#tq').value.trim().toLowerCase();
+    const list = set.cards.filter(c => {
+      if (q && !(c.term.toLowerCase().includes(q) || c.def.toLowerCase().includes(q))) return false;
+      if (filter === 'star') return c.starred;
+      if (filter === 'new') return lvlOf(c) === 0;
+      if (filter === 'learning') return lvlOf(c) === 1;
+      if (filter === 'done') return lvlOf(c) >= 2;
+      return true;
+    });
+    $('#starCount').textContent = set.cards.filter(c => c.starred).length;
+    $('#tcount').textContent = `${list.length} / ${set.cards.length} thuật ngữ`;
+    $('#terms').innerHTML = list.map(c => `
+      <tr data-id="${c.id}">
+        <td class="num">${String(set.cards.indexOf(c) + 1).padStart(2, '0')}</td>
+        <td class="t-strong pre">${esc(c.term)}</td>
+        <td class="pre">${esc(c.def)}</td>
+        <td class="hide-sm">${lvlTag(c)}</td>
+        <td class="actions">
+          <button class="icon-btn ${c.starred ? 'starred' : ''}" data-star title="Gắn sao">${c.starred ? '★' : '☆'}</button>${speakBtn(c.term, set.termLang)}
+        </td>
+      </tr>`).join('') || `<tr><td colspan="5" class="tbl-empty">Không có thuật ngữ phù hợp.</td></tr>`;
   };
   drawTerms();
 
+  $('#tq').addEventListener('input', drawTerms);
   $('#terms').addEventListener('click', e => {
     const b = e.target.closest('[data-star]');
     if (!b) return;
@@ -338,7 +726,7 @@ function viewSet(set) {
   });
   $('#reset').addEventListener('click', () => {
     if (!confirm('Đặt lại toàn bộ tiến độ học của học phần này?')) return;
-    set.learn = {}; saveDB(); viewSet(set);
+    set.learn = {}; saveDB(); route();
   });
   $('#del').addEventListener('click', () => {
     if (!confirm(`Xoá học phần “${set.title}”? Không thể hoàn tác.`)) return;
@@ -354,7 +742,7 @@ function viewSet(set) {
   $('#exportTxt').addEventListener('click', () => {
     const txt = set.cards.map(c => `${c.term.replace(/\n/g, ' ')}\t${c.def.replace(/\n/g, ' ')}`).join('\n');
     openModal('Xuất văn bản', `
-      <p class="muted small">Mỗi dòng một thẻ, thuật ngữ và định nghĩa cách nhau bằng phím Tab.</p>
+      <p class="small">Mỗi dòng một thẻ, thuật ngữ và định nghĩa cách nhau bằng phím Tab.</p>
       <textarea class="input" rows="12" readonly id="expTxt">${esc(txt)}</textarea>
       <div class="row gap mt" style="justify-content:flex-end"><button class="btn primary" id="copyTxt">Sao chép</button></div>`, {
       onMount: el => $('#copyTxt', el).addEventListener('click', () => {
@@ -551,7 +939,7 @@ function viewFlashcards(set) {
   const P = getPref(set, 'flash', { shuffle: false, track: false, front: 'term', starredOnly: false });
   let cards, order, pos, flipped, done, known, learning, history, autoTimer = null;
 
-  app.innerHTML = modeHeader(set, 'flashcards', `<button class="btn" id="opt">⚙️ Tuỳ chọn</button>`) + `<div class="fc-wrap" id="fc"></div>`;
+  app.innerHTML = modeHeader(set, 'flashcards', `<button class="btn" id="opt">(Tuỳ chọn)</button>`) + `<div class="fc-wrap" id="fc"></div>`;
   const box = $('#fc');
 
   function init(list) {
@@ -711,7 +1099,7 @@ function viewLearn(set) {
   const lvl = c => set.learn[c.id] || 0;
   let round = [], ri = 0, roundNo = 0, results = [], S = null;
 
-  app.innerHTML = modeHeader(set, 'learn', `<button class="btn" id="opt">⚙️ Tuỳ chọn</button>`) +
+  app.innerHTML = modeHeader(set, 'learn', `<button class="btn" id="opt">(Tuỳ chọn)</button>`) +
     `<div class="learn-progress" id="lp"></div><div class="learn-box" id="lb"></div>`;
   const box = $('#lb');
 
@@ -911,7 +1299,7 @@ function viewTest(set) {
   const P = getPref(set, 'test', { count: Math.min(20, set.cards.length), answerWith: 'def', tf: true, mc: true, written: true, match: true, starredOnly: false });
   let T = null; // { sections, graded }
 
-  app.innerHTML = modeHeader(set, 'test', `<button class="btn" id="newTest">⚙️ Bài kiểm tra mới</button>`) + `<div class="test-box" id="tb"></div>`;
+  app.innerHTML = modeHeader(set, 'test', `<button class="btn" id="newTest">(Bài kiểm tra mới)</button>`) + `<div class="test-box" id="tb"></div>`;
   const box = $('#tb');
   $('#newTest').addEventListener('click', setup);
 
@@ -1219,7 +1607,7 @@ function viewWrite(set) {
   const P = getPref(set, 'write', { answerWith: 'term', listen: false, starredOnly: false });
   let queue, idx, correct, wrong, S;
 
-  app.innerHTML = modeHeader(set, 'write', `<button class="btn" id="opt">⚙️ Tuỳ chọn</button>`) +
+  app.innerHTML = modeHeader(set, 'write', `<button class="btn" id="opt">(Tuỳ chọn)</button>`) +
     `<div class="learn-progress" id="wp"></div><div class="learn-box" id="wb"></div>`;
   const box = $('#wb');
 
@@ -1342,4 +1730,5 @@ function viewWrite(set) {
 
 /* ---------------- Khởi động ---------------- */
 loadDB();
+initChrome();
 route();

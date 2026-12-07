@@ -3,22 +3,51 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nihongo Study – Học từ vựng bằng thẻ ghi nhớ</title>
+  <title>36/QUIZ – Học tiếng Nhật bằng thẻ ghi nhớ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <a href="#/" class="logo">日本語 <span>Study</span></a>
-    <nav class="topnav">
-      <a href="#/" class="btn ghost">Thư viện</a>
-      <a href="#/new" class="btn primary">+ Tạo học phần</a>
+  <header class="topbar theme-sodium" id="topbar">
+    <a href="#/" class="logo" id="logo" aria-label="36/QUIZ, trang chủ"></a>
+    <nav class="topnav" id="topnav">
+      <a href="#/" data-nav="home">(Thư viện)</a>
+      <button type="button" data-jump="modes">(Chế độ học)</button>
+      <button type="button" data-jump="numbers">(Kỳ thi JLPT)</button>
+      <a href="#/new" data-nav="new">(Tạo học phần)</a>
     </nav>
+    <div class="top-right">
+      <button type="button" class="paren hide-sm" id="motionBtn">(Hiệu ứng: bật)</button>
+      <a href="#/new" class="btn primary hide-sm">+ Tạo học phần</a>
+      <button type="button" class="paren menu-btn" id="menuBtn">(Menu)</button>
+    </div>
   </header>
 
-  <main id="app" class="container"></main>
+  <nav class="mnav" id="mnav">
+    <a href="#/">Thư viện</a>
+    <button type="button" data-jump="modes">Chế độ học</button>
+    <button type="button" data-jump="numbers">Kỳ thi JLPT</button>
+    <a href="#/new">Tạo học phần</a>
+    <button type="button" id="motionBtn2">Hiệu ứng: bật</button>
+  </nav>
 
-  <footer class="footer muted">
-    Dữ liệu được lưu ngay trên trình duyệt của bạn (localStorage). Hãy dùng “Sao lưu” để giữ dữ liệu an toàn.
+  <main id="app"></main>
+
+  <footer class="sec theme-sodium site-foot" data-theme="sodium">
+    <div class="grid4">
+      <div class="label">(36/QUIZ)</div>
+      <div class="lead">
+        <p class="h-l reveal">Học tiếng Nhật bằng thẻ ghi nhớ. Không giới hạn lượt, không cần trả tiền.</p>
+        <p class="small">Dữ liệu được lưu ngay trên trình duyệt của bạn. Hãy dùng “Sao lưu” trong Thư viện để giữ dữ liệu an toàn.</p>
+      </div>
+    </div>
+    <div class="foot-pix" id="footPix"></div>
+    <div class="foot-row">
+      <span>© 2026 36/QUIZ</span>
+      <button type="button" class="paren" id="toTop">(Lên đầu trang)</button>
+    </div>
   </footer>
 
   <div id="toast" class="toast"></div>
