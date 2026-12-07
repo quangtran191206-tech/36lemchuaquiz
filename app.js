@@ -201,6 +201,185 @@ function pixSVG(text, anim = false) {
 }
 const pix = (text, cls = '', anim = false) => `<span class="pix ${anim ? 'anim' : ''} ${cls}" role="img" aria-label="${esc(text)}">${pixSVG(text, anim)}</span>`;
 
+/* ---------------- Hiệu ứng chuột ---------------- */
+const finePointer = () => !!(window.matchMedia && matchMedia('(pointer: fine)').matches);
+const TRAIL_COLORS = ['#2370e8', '#d873b3', '#2ba676', '#a98bf7', '#ff5a5a', '#22c98a'];
+
+// Các ô pixel của một chuỗi chữ theo font 5×7
+function glyphCells(text) {
+  let x = 0;
+  const cells = [];
+  [...String(text).toUpperCase()].forEach(ch => {
+    const g = PIX_FONT[ch] || PIX_FONT[' '];
+    g.forEach((row, y) => [...row].forEach((b, i) => { if (b === '1') cells.push({ x: x + i, y }); }));
+    x += g[0].length + 1;
+  });
+  return { cells, cols: Math.max(1, x - 1) };
+}
+
+// 1) Vệt ô vuông nhiều màu chạy theo con trỏ
+function initCursorTrail() {
+  if (!finePointer()) return;
+  const cv = document.createElement('canvas');
+  cv.className = 'trail';
+  document.body.appendChild(cv);
+  const ctx = cv.getContext('2d');
+  const G = 16;
+  let cells = [], running = false, colorIdx = 0, lastKey = '';
+  const size = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  size();
+  window.addEventListener('resize', size, { passive: true });
+  const tick = now => {
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    cells = cells.filter(c => now - c.t < 420);
+    cells.forEach(c => {
+      const age = now - c.t;
+      const inset = age < 140 ? 0 : age < 280 ? 4 : 6;
+      ctx.fillStyle = c.color;
+      ctx.fillRect(c.gx * G + inset, c.gy * G + inset, G - inset * 2, G - inset * 2);
+    });
+    if (cells.length && motionOn()) requestAnimationFrame(tick);
+    else { running = false; ctx.clearRect(0, 0, innerWidth, innerHeight); cells = []; }
+  };
+  window.addEventListener('pointermove', e => {
+    if (!motionOn() || currentModal || document.body.classList.contains('menu-open')) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const sec = el && el.closest ? el.closest('[data-theme]') : null;
+    if (sec && sec.dataset.theme === 'ink') return; // khối nền đen thì không vẽ
+    const gx = Math.floor(e.clientX / G), gy = Math.floor(e.clientY / G), key = gx + ',' + gy;
+    if (key === lastKey) return;
+    lastKey = key;
+    cells.push({ gx, gy, t: performance.now(), color: TRAIL_COLORS[colorIdx++ % TRAIL_COLORS.length] });
+    if (cells.length > 14) cells.shift();
+    if (!running) { running = true; requestAnimationFrame(tick); }
+  }, { passive: true });
+}
+
+// 2) Logo rung khi rê chuột vào
+function initLogoJitter() {
+  const logo = $('#logo');
+  const { cells, cols } = glyphCells('36/QUIZ');
+  logo.innerHTML = `<span class="pix" role="img" aria-label="36/QUIZ"><svg viewBox="0 0 ${cols} 7" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${cells.map(c => `<rect x="${c.x}" y="${c.y}" width="1.03" height="1.03"/>`).join('')}</svg></span>`;
+  if (!finePointer()) return;
+  let timer = 0;
+  logo.addEventListener('mouseenter', () => {
+    if (!motionOn()) return;
+    const rects = $$('rect', logo);
+    const dirs = [[.6, 0], [-.6, 0], [0, .5], [0, -.5], [.6, .5], [-.6, -.5]];
+    let step = 0;
+    clearInterval(timer);
+    timer = setInterval(() => {
+      step++;
+      rects.forEach(r => {
+        if (step > 3 || Math.random() > .35) { r.removeAttribute('transform'); return; }
+        const [dx, dy] = dirs[Math.floor(Math.random() * dirs.length)];
+        r.setAttribute('transform', `translate(${dx} ${dy})`);
+      });
+      if (step > 3) clearInterval(timer);
+    }, 70);
+  });
+}
+
+// 3) Chữ lớn ở đầu trang làm bằng hạt pixel: tự ráp lại, đổi chữ, bị con trỏ đẩy ra
+function initHeroCanvas(canvas, capEl, cycle) {
+  const ctx = canvas.getContext('2d');
+  const COLS = Math.max(...cycle.map(c => glyphCells(c.text).cols));
+  const ROWS = 7;
+  const SPARK = ['#2370e8', '#2ba676', '#a98bf7', '#ff5a5a'];
+  let W = 0, H = 0, cell = 0, idx = 0, parts = [], t0 = 0, dur = 1200, assembling = true;
+  let px = -1e4, py = -1e4, raf = 0, inView = true, hold = 0;
+  const ease = t => 1 - Math.pow(1 - t, 3);
+
+  const size = () => {
+    const r = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = r.width; cell = W / COLS; H = cell * ROWS;
+    canvas.style.height = H + 'px';
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  const target = i => glyphCells(cycle[i].text).cells;
+
+  function build(i, fromRandom) {
+    const tc = target(i);
+    const old = parts;
+    if (fromRandom || !old.length) {
+      parts = tc.map(c => ({ sx: Math.random() * COLS, sy: Math.random() * ROWS, tx: c.x, ty: c.y, x: c.x, y: c.y, vx: 0, vy: 0, d: Math.random() * 400, color: '#0a0a0a' }));
+      assembling = true; dur = 1200;
+    } else {
+      const n = Math.max(old.length, tc.length);
+      parts = Array.from({ length: n }, (_, k) => {
+        const s = old[k % old.length], d = tc[k % tc.length];
+        return { sx: s.x, sy: s.y, tx: d.x, ty: d.y, x: s.x, y: s.y, vx: 0, vy: 0, d: (d.x / COLS) * 300, color: Math.random() < .12 ? SPARK[Math.floor(Math.random() * 4)] : '#0a0a0a' };
+      });
+      assembling = false; dur = 900;
+    }
+    t0 = performance.now();
+    capEl.textContent = cycle[i].caption;
+    canvas.setAttribute('aria-label', cycle[i].text);
+  }
+
+  function drawStatic() {
+    size();
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0a0a0a';
+    target(0).forEach(c => ctx.fillRect(Math.round(c.x * cell), Math.round(c.y * cell), Math.ceil(cell), Math.ceil(cell)));
+    capEl.textContent = cycle[0].caption;
+  }
+
+  function frame(now) {
+    raf = 0;
+    if (!motionOn()) { drawStatic(); return; }
+    const el = now - t0, R = cell * 3;
+    ctx.clearRect(0, 0, W, H);
+    parts.forEach(p => {
+      const lt = Math.min(1, Math.max(0, (el - p.d) / dur));
+      const e = ease(lt);
+      const bx = p.sx + (p.tx - p.sx) * e, by = p.sy + (p.ty - p.sy) * e;
+      let tx = 0, ty = 0;
+      if (px > -5000) {
+        const dx = (bx + .5) * cell - px, dy = (by + .5) * cell - py, dist = Math.hypot(dx, dy);
+        if (dist > .001 && dist < R) { const push = (1 - dist / R) * 1.5; tx = (dx / dist) * push; ty = (dy / dist) * push; }
+      }
+      p.vx = (p.vx + (tx - (p.x - bx)) * .12) * .8;
+      p.vy = (p.vy + (ty - (p.y - by)) * .12) * .8;
+      p.x = bx + (p.x - bx) + p.vx;
+      p.y = by + (p.y - by) + p.vy;
+      if (lt >= 1 && p.color !== '#0a0a0a' && Math.random() < .02) p.color = '#0a0a0a';
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x * cell), Math.round(p.y * cell), Math.ceil(cell), Math.ceil(cell));
+    });
+    if (inView) raf = requestAnimationFrame(frame);
+  }
+  const start = () => { if (!raf && motionOn() && inView) raf = requestAnimationFrame(frame); };
+  const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
+  const next = () => {
+    clearTimeout(hold);
+    if (!motionOn()) return;
+    hold = setTimeout(() => { if (!document.hidden && inView) { idx = (idx + 1) % cycle.length; build(idx, false); } next(); }, 3400 + dur);
+  };
+
+  size();
+  if (motionOn()) { build(0, true); start(); next(); } else drawStatic();
+
+  canvas.addEventListener('click', () => { if (!motionOn()) return; idx = (idx + 1) % cycle.length; build(idx, false); next(); });
+  if (finePointer()) {
+    canvas.addEventListener('pointermove', e => { const r = canvas.getBoundingClientRect(); px = e.clientX - r.left; py = e.clientY - r.top; }, { passive: true });
+    canvas.addEventListener('pointerleave', () => { px = py = -1e4; });
+  }
+  const io = new IntersectionObserver(es => es.forEach(e => { inView = e.isIntersecting; inView ? start() : stop(); }));
+  io.observe(canvas);
+  const onResize = () => { size(); if (!motionOn()) drawStatic(); };
+  window.addEventListener('resize', onResize);
+  const onMotion = () => { if (motionOn()) { idx = 0; build(0, true); start(); next(); } else { stop(); clearTimeout(hold); drawStatic(); } };
+  window.addEventListener('motionchange', onMotion);
+  onCleanup(() => { stop(); clearTimeout(hold); io.disconnect(); window.removeEventListener('resize', onResize); window.removeEventListener('motionchange', onMotion); });
+}
+
 /* ---------------- Hoa văn pixel cho thẻ chế độ ---------------- */
 const PATTERNS = {
   plus: ['00000000', '00011000', '00011000', '01111110', '01111110', '00011000', '00011000', '00000000'],
@@ -231,6 +410,7 @@ function toggleMotion() {
   const on = !motionOn();
   DB.prefs.motion = on; saveDB(); applyMotion(on);
   if (!on) $$('.reveal, .pix.anim').forEach(el => el.classList.add('in'));
+  window.dispatchEvent(new Event('motionchange'));
 }
 
 /* ---------------- Thanh trên cùng đổi màu theo khối đang cuộn qua ---------------- */
@@ -309,7 +489,8 @@ function jumpTo(id) {
   if (location.hash.replace(/^#\/?/, '') !== '') { location.hash = '#/'; setTimeout(go, 80); } else go();
 }
 function initChrome() {
-  $('#logo').innerHTML = pix('36/QUIZ');
+  initLogoJitter();
+  initCursorTrail();
   $('#footPix').innerHTML = pix('36/QUIZ', 'pix-fill', true);
   applyMotion(DB.prefs.motion ?? !matchMedia('(prefers-reduced-motion: reduce)').matches);
   $('#motionBtn').addEventListener('click', toggleMotion);
@@ -440,8 +621,8 @@ function viewLibrary() {
         <div>Học tiếng Nhật<br>mỗi ngày một ít<br>không giới hạn</div>
         <div class="right">${fmtDay(Date.now())}</div>
       </div>
-      <div class="hero-pix">${pix('36/QUIZ', 'pix-fill', true)}</div>
-      <div class="label">(Hôm nay)</div>
+      <div class="hero-pix"><canvas id="heroCanvas" role="img" aria-label="36/QUIZ" title="Bấm để đổi chữ"></canvas></div>
+      <div class="label" id="heroCap">(36/QUIZ)</div>
       <div class="hero-lines">
         <div class="hl r reveal">Học từ vựng bằng thẻ ghi nhớ,</div>
         <div class="hl reveal d1"><span>Lật thẻ, học theo vòng</span><span>và kiểm tra như thi thật</span></div>
@@ -509,6 +690,13 @@ function viewLibrary() {
       </div>
       ${modeTracks(recent)}
     </section>`;
+
+  const now = new Date();
+  initHeroCanvas($('#heroCanvas'), $('#heroCap'), [
+    { text: '36/QUIZ', caption: '(36/QUIZ)' },
+    { text: `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}`, caption: '(Hôm nay)' },
+    { text: String(allCards).padStart(3, '0'), caption: '(Thuật ngữ trong thư viện)' },
+  ]);
 
   /* ----- bảng học phần ----- */
   const draw = () => {
