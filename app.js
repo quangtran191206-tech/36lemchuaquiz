@@ -25,11 +25,11 @@ const langName = code => (LANGS.find(l => l[0] === code) || [, code])[1];
 
 // [khoá, tên, biểu tượng, màu nền, hoa văn, màu hoa văn, mô tả]
 const MODES = [
-  ['flashcards', 'Thẻ ghi nhớ', '🃏', 'pink', 'plus', '#f3acf0|#ff5a36', 'Lật thẻ, ôn nhanh, đánh dấu thẻ đã biết và chưa biết.'],
-  ['learn', 'Học', '🧠', 'green', 'cross', '#18b47e|#2370e8', 'Trắc nghiệm rồi tự luận, học theo vòng đến khi thành thạo.'],
-  ['test', 'Kiểm tra', '📝', 'yellow', 'basket', '#f5b700|#ff5a36', 'Đúng/sai, trắc nghiệm, tự luận, ghép nối. Chấm điểm ngay.'],
-  ['match', 'Ghép thẻ', '🧩', 'lavender', 'tartan', '#a98bf7|#2370e8', 'Ghép thuật ngữ với nghĩa, đua với kỷ lục của chính mình.'],
-  ['write', 'Viết / Chính tả', '✍️', 'blue', 'steps', '#2370e8|#22c98a', 'Gõ đáp án, hoặc nghe phát âm rồi viết lại cho đúng.'],
+  ['flashcards', 'Thẻ ghi nhớ', '🃏', 'pink', 'plus', '#a8b1ff|#4255ff', 'Lật thẻ, ôn nhanh, đánh dấu thẻ đã biết và chưa biết.'],
+  ['learn', 'Học', '🧠', 'green', 'cross', '#18ae79|#98f1d1', 'Trắc nghiệm rồi tự luận, học theo vòng đến khi thành thạo.'],
+  ['test', 'Kiểm tra', '📝', 'yellow', 'basket', '#ffcd1f|#ff8f3f', 'Đúng/sai, trắc nghiệm, tự luận, ghép nối. Chấm điểm ngay.'],
+  ['match', 'Ghép thẻ', '🧩', 'lavender', 'tartan', '#c4b5fd|#4255ff', 'Ghép thuật ngữ với nghĩa, đua với kỷ lục của chính mình.'],
+  ['write', 'Viết / Chính tả', '✍️', 'sky', 'steps', '#4255ff|#98e3ff', 'Gõ đáp án, hoặc nghe phát âm rồi viết lại cho đúng.'],
 ];
 
 /* ---------- So sánh đáp án (dễ tính như Quizlet) ---------- */
@@ -223,7 +223,7 @@ function pixSVG(text, anim = false, bold = false) {
 }
 const pix = (text, cls = '', anim = false, bold = false) => `<span class="pix ${anim ? 'anim' : ''} ${cls}" role="img" aria-label="${esc(text)}">${pixSVG(text, anim, bold)}</span>`;
 const finePointer = () => !!(window.matchMedia && matchMedia('(pointer: fine)').matches);
-const BAND = ['#f3acf0', '#18b47e', '#f5b700', '#a98bf7']; // 4 màu dùng cho sóng chuyển trang & dải bậc thang
+const BAND = ['#4255ff', '#ffcd1f', '#18ae79', '#98e3ff']; // 4 màu dùng cho sóng chuyển trang & dải bậc thang
 
 /* ---------------- Logo rung khi rê chuột vào ---------------- */
 function initLogoJitter() {
@@ -255,7 +255,7 @@ function initHeroCanvas(canvas, capEl, cycle) {
   const ctx = canvas.getContext('2d');
   const COLS = Math.max(...cycle.map(c => glyphCells(c.text, true).cols));
   const ROWS = 7;
-  const SPARK = ['#2370e8', '#18b47e', '#a98bf7', '#ff5a5a'];
+  const SPARK = ['#4255ff', '#18ae79', '#ffcd1f', '#ff725b'];
   let W = 0, H = 0, cw = 0, ch = 0, idx = 0, parts = [], t0 = 0, dur = 1200, assembling = true;
   let px = -1e4, py = -1e4, raf = 0, inView = true, hold = 0;
   const easeAssemble = t => 1 - Math.pow(1 - t, 4);
@@ -279,13 +279,13 @@ function initHeroCanvas(canvas, capEl, cycle) {
     const tc = target(i);
     const old = parts;
     if (fromRandom || !old.length) {
-      parts = tc.map(c => ({ sx: Math.random() * COLS, sy: Math.random() * ROWS, tx: c.x, ty: c.y, x: c.x, y: c.y, vx: 0, vy: 0, d: Math.random() * 400, color: '#0a0a0a' }));
+      parts = tc.map(c => ({ sx: Math.random() * COLS, sy: Math.random() * ROWS, tx: c.x, ty: c.y, x: c.x, y: c.y, vx: 0, vy: 0, d: Math.random() * 400, color: '#0a092d' }));
       assembling = true; dur = 1200;
     } else {
       const n = Math.max(old.length, tc.length);
       parts = Array.from({ length: n }, (_, k) => {
         const s = old[k % old.length], d = tc[k % tc.length];
-        return { sx: s.x, sy: s.y, tx: d.x, ty: d.y, x: s.x, y: s.y, vx: 0, vy: 0, d: (d.x / COLS) * 300, color: Math.random() < .12 ? SPARK[Math.floor(Math.random() * 4)] : '#0a0a0a' };
+        return { sx: s.x, sy: s.y, tx: d.x, ty: d.y, x: s.x, y: s.y, vx: 0, vy: 0, d: (d.x / COLS) * 300, color: Math.random() < .12 ? SPARK[Math.floor(Math.random() * 4)] : '#0a092d' };
       });
       assembling = false; dur = 900;
     }
@@ -297,7 +297,7 @@ function initHeroCanvas(canvas, capEl, cycle) {
   function drawStatic() {
     size();
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#0a0a0a';
+    ctx.fillStyle = '#0a092d';
     target(0).forEach(c => cellRect(c.x, c.y));
     capEl.textContent = cycle[0].caption;
   }
@@ -320,7 +320,7 @@ function initHeroCanvas(canvas, capEl, cycle) {
       p.vy = (p.vy + (ty - (p.y - by)) * .12) * .8;
       p.x = bx + (p.x - bx) + p.vx;
       p.y = by + (p.y - by) + p.vy;
-      if (lt >= 1 && p.color !== '#0a0a0a' && Math.random() < .02) p.color = '#0a0a0a';
+      if (lt >= 1 && p.color !== '#0a092d' && Math.random() < .02) p.color = '#0a092d';
       ctx.fillStyle = p.color;
       cellRect(p.x, p.y);
     });
