@@ -1,10 +1,10 @@
 /* =========================================================
    36/QUIZ – giao diện khối màu & chữ pixel
-   Bảng màu kiểu Quizlet: nền xám nhạt (sodium) · xanh đen (ink) · trắng (paper) + màu nhấn
+   Bảng màu kiểu Quizlet: nền xanh nhạt (sodium) · xanh đen (ink) · trắng (paper) + màu nhấn
    ========================================================= */
 :root {
   /* bảng màu kiểu Quizlet: nền xám xanh nhạt, chữ xanh đen, nút xanh tím */
-  --sodium: #f6f7fb;
+  --sodium: #dfe5ff;
   --ink: #0a092d;
   --paper: #ffffff;
   --blue: #4255ff;
