@@ -421,7 +421,7 @@ function themeAt(y) {
   return 'sodium';
 }
 function syncHeader() {
-  $('#topbar').className = 'topbar theme-' + themeAt(28);
+  $('#topbar').className = 'topbar theme-' + themeAt(28) + (scrollY > 8 ? ' scrolled' : '');
   const tb = $('#topBtn');
   tb.className = 'top-btn u-anim theme-' + themeAt(innerHeight - 20) + (scrollY >= innerHeight ? ' show' : '');
 }
@@ -443,7 +443,7 @@ function enhance() {
     entries.forEach(e => {
       if (!e.isIntersecting) return;
       const el = e.target;
-      const delay = Math.min(batch++, 7) * 40;
+      const delay = Math.min(batch++, 7) * 90;
       setTimeout(() => {
         el.classList.remove('pending'); el.classList.add('in');
         if (el.dataset.count != null) countUp(el);
@@ -455,15 +455,19 @@ function enhance() {
 }
 const setCount = (el, v) => { el.innerHTML = pixSVG(String(v).padStart(+el.dataset.pad || 2, '0'), false, true); };
 function countUp(el) {
-  // đếm theo 12 nấc, mỗi nấc 100ms; các số lần lượt chạy sau nhau
-  const n = +el.dataset.count, wait = (+el.dataset.i || 0) * 80;
+  // đếm mượt trong ~1.2 giây, chậm dần ở cuối; các số lần lượt chạy sau nhau
+  const n = +el.dataset.count, wait = (+el.dataset.i || 0) * 120, dur = 1200;
+  const ease = t => 1 - Math.pow(1 - t, 4);
   setTimeout(() => {
-    let step = 0;
-    const t = setInterval(() => {
-      step++;
-      setCount(el, step >= 12 ? n : Math.round((n * step) / 12));
-      if (step >= 12 || !el.isConnected) clearInterval(t);
-    }, 100);
+    const t0 = performance.now();
+    let last = -1;
+    const tick = now => {
+      if (!el.isConnected) return;
+      const p = Math.min(1, (now - t0) / dur), v = Math.round(n * ease(p));
+      if (v !== last) { last = v; setCount(el, v); }
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }, wait);
 }
 
@@ -480,30 +484,34 @@ function playWipe(onFull) {
   const ctx = c.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const cell = w >= 768 ? 48 : 32, cols = Math.ceil(w / cell), rows = Math.ceil(h / cell);
-  const maxDiag = cols + rows - 2 || 1, t0 = performance.now(), HALF = 260;
+  const maxDiag = cols + rows - 2 || 1, t0 = performance.now(), HALF = 420, SPREAD = 6;
+  const ease = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   let swapped = false;
-  const paint = test => {
+  // mỗi ô phóng to (lúc vào) rồi thu nhỏ (lúc ra) theo đường chéo, mượt thay vì bật tắt
+  const paint = (p, grow) => {
+    const front = ease(p) * (maxDiag + SPREAD);
     for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
-      if (test(q + r)) { ctx.fillStyle = BAND[(q + r) % 4]; ctx.fillRect(q * cell, r * cell, cell, cell); }
+      const d = q + r;
+      let k = Math.min(1, Math.max(0, (front - d) / SPREAD));
+      if (!grow) k = 1 - k;
+      if (k <= 0) continue;
+      const sz = cell * k, off = (cell - sz) / 2;
+      ctx.fillStyle = BAND[d % 4];
+      ctx.fillRect(q * cell + off, r * cell + off, sz + .5, sz + .5);
     }
   };
   const step = now => {
     const el = now - t0;
     ctx.clearRect(0, 0, w, h);
-    if (el < HALF) {
-      const lim = (el / HALF) * (maxDiag + 1);
-      paint(d => d <= lim);
-      requestAnimationFrame(step);
-      return;
-    }
+    if (el < HALF) { paint(el / HALF, true); requestAnimationFrame(step); return; }
     if (!swapped) { swapped = true; onFull && onFull(); }
-    const p = Math.min(1, (el - HALF) / HALF), lim = p * (maxDiag + 1);
-    paint(d => d > lim);
+    const p = Math.min(1, (el - HALF) / HALF);
+    paint(p, false);
     if (p < 1) requestAnimationFrame(step); else { c.remove(); wipeActive = false; }
   };
   requestAnimationFrame(step);
   // phòng khi tab bị ẩn và requestAnimationFrame không chạy
-  setTimeout(() => { if (!swapped) { swapped = true; onFull && onFull(); } if (c.isConnected && document.hidden) { c.remove(); wipeActive = false; } }, 800);
+  setTimeout(() => { if (!swapped) { swapped = true; onFull && onFull(); } if (c.isConnected && document.hidden) { c.remove(); wipeActive = false; } }, 1200);
 }
 
 /* ---------------- Menu toàn màn hình, cuộn tới khối ---------------- */
@@ -534,6 +542,7 @@ function initChrome() {
 }
 function afterRoute(page) {
   app.className = app.querySelector(':scope > .sec') ? 'full' : 'boxed';
+  if (motionOn()) { void app.offsetWidth; app.classList.add('page-in'); }
   $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === page));
   closeMenu();
   initTracks();
