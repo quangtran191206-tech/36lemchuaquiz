@@ -1,0 +1,14 @@
+{
+  "name": "36/QUIZ – Học tiếng Nhật bằng thẻ ghi nhớ",
+  "short_name": "36/QUIZ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#c7d2ff",
+  "theme_color": "#0a092d",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
